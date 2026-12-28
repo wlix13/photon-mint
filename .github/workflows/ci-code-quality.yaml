@@ -1,4 +1,4 @@
-name: Check code quality
+name: 🔍 Check code quality
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   quality:
-    name: Lint, format, imports, deps
+    name: 🔍 Code Quality
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -44,7 +44,7 @@ jobs:
         run: uv run poe deptry
 
   quality-gate:
-    name: Code quality passed
+    name: ✅ Code quality passed
     if: always()
     needs: [quality]
     runs-on: ubuntu-latest
