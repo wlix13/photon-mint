@@ -1,4 +1,4 @@
-name: Tests
+name: 🧪 Tests
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   tests:
-    name: Tests (py${{ matrix.python-version }})
+    name: 🧪 Tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy: &python-matrix
@@ -43,7 +43,7 @@ jobs:
         run: uv run poe test
 
   tests-gate:
-    name: Tests passed
+    name: ✅ Tests passed
     if: always()
     needs: [tests]
     runs-on: ubuntu-latest
