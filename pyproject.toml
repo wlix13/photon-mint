@@ -1,0 +1,77 @@
+[project]
+name = "photon-mint"
+version = "0.0.0"
+description = "Personal multi-currency finance and recurring expense tracker on Cloudflare Python Workers + D1"
+requires-python = ">=3.13"
+classifiers = [
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+]
+dependencies = [
+  "fastapi",
+  "jinja2",
+  "pydantic",
+  "python-multipart",
+  "tzdata",
+]
+
+[dependency-groups]
+dev = [
+  "deptry>=0.25.1",
+  "httpx",
+  "import-linter>=2.17",
+  "poethepoet",
+  "pytest",
+  "pytest-asyncio",
+  "rich-click>=1.9.9",
+  "ruff",
+  "workers-py",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+exclude = [ ".venv-workers", ".wrangler", "python_modules" ]
+lint.select = [ "B", "E", "F", "I", "SIM", "UP" ]
+
+[tool.deptry]
+extend_exclude = [ "scripts" ]
+# fastapi reaches jinja2 (templating) and python-multipart (Form) at runtime
+# Workers needs tzdata (zoneinfo) on runtime image
+per_rule_ignores.DEP002 = [ "jinja2", "python-multipart", "tzdata" ]
+# workers ships with workers-py, pinned CLI for this runtime
+per_rule_ignores.DEP003 = [ "workers" ]
+known_first_party = [ "app", "config", "domain", "entry", "infra", "web" ]
+
+[tool.pytest]
+ini_options.testpaths = [ "tests" ]
+ini_options.pythonpath = [ "photon-mint" ]
+ini_options.addopts = "-ra --strict-markers"
+ini_options.markers = [
+  "integration: repository, cron and web route tests",
+  "unit: pure domain tests, no database or ASGI",
+]
+ini_options.asyncio_mode = "auto"
+
+[tool.importlinter]
+root_packages = [ "domain", "infra", "web" ]
+contracts = [ { name = "web over infra over domain", type = "layers", layers = [ "web", "infra", "domain" ] } ]
+
+[tool.poe]
+tasks."serve:dev" = "pywrangler dev"
+tasks."db:migrate:dev" = "pywrangler d1 migrations apply photon-mint-db --local"
+tasks.test = "pytest"
+tasks.lint = "ruff check ."
+tasks."lint:fix" = "ruff check --fix ."
+tasks.fmt = "ruff format --check ."
+tasks."fmt:fix" = "ruff format ."
+tasks.lint-imports = { cmd = "lint-imports --no-logo", env = { PYTHONPATH = "photon-mint" } }
+tasks.deptry = "deptry ."
+tasks."wrangler:render" = "python scripts/render_wrangler.py"
+tasks."wrangler:render:check" = "python scripts/render_wrangler.py --check"
+tasks.check = [ "lint", "fmt", "lint-imports", "deptry", "test" ]
