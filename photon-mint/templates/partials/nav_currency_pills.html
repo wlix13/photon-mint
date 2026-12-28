@@ -1,0 +1,5 @@
+<div id="rail-currencies" class="ccy-grid"{% if oob %} hx-swap-oob="true"{% endif %} role="group" aria-label="Display currency">
+  {% for code in rail_currencies %}
+  <button type="button" class="ccy-pill{% if code == user.display_currency %} is-active{% endif %}" hx-post="/preferences/currency" hx-vals='{{ {"currency": code} | tojson }}' hx-swap="none" hx-disabled-elt="this">{{ code }}</button>
+  {% endfor %}
+</div>

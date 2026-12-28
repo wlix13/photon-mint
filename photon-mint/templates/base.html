@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0e10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Personal multi-currency finance and recurring tracker">
+  {% set page_title %}{% block title %}Ledger{% endblock %}{% endset %}
+  <title>{{ page_title | trim }}</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet" media="print" data-async-css>
+  <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="/styles.css?v={{ STYLES_VERSION }}">
+  <script src="/htmx.min.js" defer></script>
+  <script src="/app.js?v={{ APP_JS_VERSION }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div id="nav-progress" class="nav-progress" aria-hidden="true"></div>
+  <div class="app-shell">
+    <aside class="rail">
+      <a class="brand" href="/" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top">
+        <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#0d0e10"/><rect x="1.5" y="1.5" width="61" height="61" rx="12.5" stroke="#252932" stroke-width="2"/>
+          <rect x="12" y="12" width="18" height="18" rx="4.5" fill="#eef0f2"/>
+          <rect x="34" y="12" width="18" height="18" rx="4.5" fill="#2dd4bf"/>
+          <rect x="12" y="34" width="18" height="18" rx="4.5" fill="#49525e"/>
+          <rect x="34" y="34" width="18" height="18" rx="4.5" fill="#242932"/>
+        </svg>
+        <span class="brand-word">Ledger</span>
+      </a>
+
+      <button type="button" class="rail-log" data-quick-add-trigger hx-get="/partials/quick-add" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">
+        <span class="rail-log-left">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Log entry</span>
+        </span>
+        <span class="keycap">N</span>
+      </button>
+
+      <nav class="rail-nav" aria-label="Primary">
+        <a class="rail-link {% if active_page == 'dashboard' %}is-active{% endif %}" href="/" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Dashboard</span>
+        </a>
+        <a class="rail-link {% if active_page == 'transactions' %}is-active{% endif %}" href="/transactions" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'transactions' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>Transactions</span>
+        </a>
+        <a class="rail-link {% if active_page == 'recurring' %}is-active{% endif %}" href="/recurring" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'recurring' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Recurring</span>
+        </a>
+        <a class="rail-link {% if active_page == 'settings' %}is-active{% endif %}" href="/settings" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'settings' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </a>
+      </nav>
+
+      {% if user is defined %}
+      <div class="rail-foot">
+        <p class="rail-foot-label">Display currency</p>
+        {% include "partials/nav_currency_pills.html" %}
+        {% include "partials/rail_fx_meta.html" %}
+      </div>
+      {% endif %}
+    </aside>
+
+    <header class="mobile-top">
+      <a class="brand" href="/" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top">
+        <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#0d0e10"/><rect x="1.5" y="1.5" width="61" height="61" rx="12.5" stroke="#252932" stroke-width="2"/>
+          <rect x="12" y="12" width="18" height="18" rx="4.5" fill="#eef0f2"/>
+          <rect x="34" y="12" width="18" height="18" rx="4.5" fill="#2dd4bf"/>
+          <rect x="12" y="34" width="18" height="18" rx="4.5" fill="#49525e"/>
+          <rect x="34" y="34" width="18" height="18" rx="4.5" fill="#242932"/>
+        </svg>
+        <span class="brand-word">Ledger</span>
+      </a>
+      {% if user is defined and rail_currencies is defined %}
+      {% include "partials/mobile_currency_select.html" %}
+      {% endif %}
+    </header>
+
+    <main id="main-content" class="workspace" tabindex="-1" data-page-title="{{ page_title | trim }}">
+      <div class="workspace-inner">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+
+    <nav class="bottomnav" aria-label="Primary mobile">
+      <a class="bottomnav-item {% if active_page == 'dashboard' %}is-active{% endif %}" href="/" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Dashboard</span>
+      </a>
+      <a class="bottomnav-item {% if active_page == 'transactions' %}is-active{% endif %}" href="/transactions" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'transactions' %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        <span>Transactions</span>
+      </a>
+      <button type="button" class="bottomnav-add" data-quick-add-trigger hx-get="/partials/quick-add" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this" aria-label="Log entry">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <a class="bottomnav-item {% if active_page == 'recurring' %}is-active{% endif %}" href="/recurring" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'recurring' %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        <span>Recurring</span>
+      </a>
+      <a class="bottomnav-item {% if active_page == 'settings' %}is-active{% endif %}" href="/settings" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top"{% if active_page == 'settings' %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </a>
+    </nav>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+</body>
+</html>

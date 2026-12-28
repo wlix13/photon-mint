@@ -1,0 +1,54 @@
+<section id="recent-activity" class="recent-activity"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="section-head">
+    <h2 class="section-title">Recent Activity</h2>
+    <a class="link-arrow" href="/transactions" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top">View all -&gt;</a>
+  </div>
+  <div class="panel activity-panel">
+    {% if recent %}
+    <ul class="recent-list">
+      {% for row in recent %}
+      <li class="act-row kind-{{ row.kind }}">
+        <div class="act-left">
+          <span class="act-ico{% if row.kind == 'expense' %} is-spent{% elif row.kind == 'income' %} is-received{% elif row.kind in ('transfer_out', 'transfer_in') %} is-move{% endif %}" aria-hidden="true">
+            {% if row.kind == 'expense' %}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            {% elif row.kind == 'income' %}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+            {% elif row.kind in ('transfer_out', 'transfer_in') %}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4M7 4L3 8M7 4l4 4M17 8v12M17 20l4-4M17 20l-4-4"/></svg>
+            {% else %}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/></svg>
+            {% endif %}
+          </span>
+          <div class="tx-main">
+            {% if row.kind in ("transfer_out", "transfer_in") %}
+            <p class="tx-title">{{ row.card_name }} ({{ row.currency }}) -&gt; {{ row.dest_card_name or "?" }} ({{ row.in_currency or "?" }})</p>
+            <p class="tx-sub">{{ row.tx_date }}</p>
+            {% else %}
+            <p class="tx-title">{{ row.note or row.category_name or KIND_LABELS[row.kind] }}</p>
+            <p class="tx-sub">{% if row.category_name %}{{ row.category_name }} - {% endif %}{{ row.card_name }}{% if row.original_currency %} - orig. {{ row.original_amount_minor|minor(row.original_currency) }} {{ row.original_currency }}{% endif %}</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="tx-amount">
+          {% if row.kind == "expense" %}<span class="amount-expense">-{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>
+          {% elif row.kind == "income" %}<span class="amount-income">+{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>
+          {% elif row.kind == "adjustment" %}
+            {% if row.amount_minor < 0 %}<span class="amount-expense">{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>
+            {% else %}<span class="amount-income">+{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>{% endif %}
+          {% else %}
+          <span class="amount-transfer">{{ row.amount_minor|minor(row.currency) }} {{ row.currency }} -&gt; {{ row.in_amount_minor|minor(row.in_currency) if row.in_currency and row.in_amount_minor is not none else "--" }} {{ row.in_currency or "" }}</span>
+          {% endif %}
+          {% set view = converted[row.id] %}
+          {% if view and row.currency != display_currency %}
+          <p class="tx-converted">{% if view.unavailable %}--{% else %}{{ "~" if view.estimated }}{{ view.amount_minor|minor(display_currency) }} {{ display_currency }}{% endif %}</p>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-hint mt-md">No transactions yet.</p>
+    {% endif %}
+  </div>
+</section>

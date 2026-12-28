@@ -1,0 +1,6 @@
+<div id="recurring-tag-bar" class="currency-pills"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <a class="pill{% if not active_tag %} pill-active{% endif %}" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML" href="/recurring">All</a>
+  {% for tag in tags %}
+  <a class="pill{% if tag.id == active_tag %} pill-active{% endif %}" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML" href="/recurring?tag_id={{ tag.id }}"><span class="tag-dot" style="background: {{ tag.color_hex }}"></span>{{ tag.name }}</a>
+  {% endfor %}
+</div>

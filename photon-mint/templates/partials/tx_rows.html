@@ -1,0 +1,81 @@
+<div id="tx-rows"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if rows %}
+  <div class="panel table-panel">
+    <table class="ledger tx-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Description</th>
+          <th class="col-hide-sm">Card / pocket</th>
+          <th class="num">Amount</th>
+          <th class="num col-hide-sm">{{ display_currency }} eq.</th>
+          <th class="num">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr class="kind-{{ row.kind }}">
+          <td class="mono tx-col-date">{{ row.tx_date }}</td>
+          <td class="tx-col-desc">
+            {% if row.kind in ("transfer_out", "transfer_in") %}
+            {{ row.card_name }} ({{ row.currency }}) -&gt; {{ row.dest_card_name or "?" }} ({{ row.in_currency or "?" }})
+            <span class="mono tx-meta-tag">{{ KIND_LABELS[row.kind] }}</span>
+            {% else %}
+            {{ row.note or row.category_name or KIND_LABELS[row.kind] }}
+            {% if row.category_name %}<span class="mono tx-meta-tag">{{ row.category_name }}</span>{% endif %}
+            {% if row.original_currency %}<span class="mono tx-meta-tag">orig. {{ row.original_amount_minor|minor(row.original_currency) }} {{ row.original_currency }}</span>{% endif %}
+            <div class="mobile-card-sub">{{ row.card_name }} ({{ row.currency }})</div>
+            {% endif %}
+          </td>
+          <td class="col-hide-sm">
+            {% if row.kind in ("transfer_out", "transfer_in") %}
+            {{ row.currency }} -&gt; {{ row.in_currency or "?" }}
+            {% else %}
+            {{ row.card_name }} ({{ row.currency }})
+            {% endif %}
+          </td>
+          <td class="num tx-col-amount">
+            {% if row.kind == "expense" %}<span class="amount-expense">-{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>
+            {% elif row.kind == "income" %}<span class="amount-income">+{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>
+            {% elif row.kind == "adjustment" %}
+              {% if row.amount_minor < 0 %}<span class="amount-expense">{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>
+              {% else %}<span class="amount-income">+{{ row.amount_minor|minor(row.currency) }} {{ row.currency }}</span>{% endif %}
+            {% else %}
+            <span class="amount-transfer">{{ row.amount_minor|minor(row.currency) }} {{ row.currency }} -&gt; {{ row.in_amount_minor|minor(row.in_currency) if row.in_currency and row.in_amount_minor is not none else "--" }} {{ row.in_currency or "" }}</span>
+            {% endif %}
+            {% set view = converted[row.id] %}
+            {% if view and row.currency != display_currency %}
+            <div class="mobile-eq-sub mono">{% if view.unavailable %}--{% else %}{{ "~" if view.estimated }}{{ view.amount_minor|minor(display_currency) }} {{ display_currency }}{% endif %}</div>
+            {% endif %}
+          </td>
+          <td class="num mono col-hide-sm">
+            {% set view = converted[row.id] %}
+            {% if view and row.currency != display_currency %}
+              {% if view.unavailable %}--{% else %}{{ "~" if view.estimated }}{{ view.amount_minor|minor(display_currency) }} {{ display_currency }}{% endif %}
+            {% endif %}
+          </td>
+          <td class="num tx-col-actions">
+            <div class="tx-actions">
+              {% if row.kind != "adjustment" %}
+              <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/tx-edit/{{ row.id }}?month={{ (filters.month or "") | urlencode }}&amp;card_id={{ (filters.card_id or "") | urlencode }}&amp;pocket_id={{ (filters.pocket_id or "") | urlencode }}&amp;category_id={{ (filters.category_id or "") | urlencode }}&amp;kind={{ (filters.kind or "") | urlencode }}&amp;q={{ (filters.q or "") | urlencode }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Edit</button>
+              {% endif %}
+              <button type="button" class="btn btn-danger btn-small" hx-delete="/transactions/{{ row.id }}" hx-vals='{{ {"month": filters.month or "", "card_id": filters.card_id or "", "filter_pocket_id": filters.pocket_id or "", "filter_category_id": filters.category_id or "", "kind": filters.kind or "", "q": filters.q or ""} | tojson }}' hx-swap="none" hx-confirm="Delete this transaction?" hx-disabled-elt="this">Delete</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="panel empty-state">
+    <p class="empty-hint">No transactions in this view.</p>
+    <div class="toolbar-group">
+      {% if filters.card_id or filters.pocket_id or filters.category_id or filters.kind or filters.q %}
+      <a class="btn btn-ghost" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML" href="/transactions?month={{ filters.month }}">Clear filters</a>
+      {% endif %}
+      <button type="button" class="btn btn-primary" hx-get="/partials/quick-add" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">+ Log entry</button>
+    </div>
+  </div>
+  {% endif %}
+</div>

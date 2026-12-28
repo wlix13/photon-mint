@@ -1,0 +1,31 @@
+<section id="settings-tags" class="panel"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 class="panel-title">Recurring Tags</h2>
+  {% if tags %}
+  <div class="tags-grid">
+    {% for tag in tags %}
+    <div class="tag-row">
+      <span><span class="tag-dot" style="background: {{ tag.color_hex }}"></span>{{ tag.name }}</span>
+      <span class="row-actions-inline">
+        <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/tag-edit/{{ tag.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Edit</button>
+        <button type="button" class="btn btn-danger btn-small" hx-delete="/tags/{{ tag.id }}" hx-swap="none" hx-confirm="Delete this tag? Items keep working; tag links are removed." hx-disabled-elt="this">Delete</button>
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted-caption">No tags yet.</p>
+  {% endif %}
+  <form hx-post="/tags" hx-swap="none" hx-disabled-elt="find button[type=submit]" class="settings-add-form">
+    <div class="form-error-slot" data-error-slot></div>
+    <input class="input" type="text" name="name" maxlength="60" aria-label="New tag name" placeholder="New tag name" required>
+    <div class="swatch-row" role="radiogroup" aria-label="Tag color">
+      {% for hex in SWATCHES %}
+      <label class="swatch">
+        <input type="radio" name="color_hex" value="{{ hex }}" aria-label="Color {{ hex }}"{% if loop.first %} checked{% endif %}>
+        <span class="swatch-dot" style="--swatch: {{ hex }}"></span>
+      </label>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn btn-primary">Add Tag</button>
+  </form>
+</section>

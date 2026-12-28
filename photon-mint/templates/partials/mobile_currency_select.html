@@ -1,0 +1,5 @@
+<select id="mobile-ccy-select" class="mobile-ccy-select" name="currency" aria-label="Display currency" hx-post="/preferences/currency" hx-swap="none" hx-disabled-elt="this"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for code in rail_currencies %}
+  <option value="{{ code }}"{% if code == user.display_currency %} selected{% endif %}>{{ code }}</option>
+  {% endfor %}
+</select>

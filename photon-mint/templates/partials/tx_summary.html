@@ -1,0 +1,4 @@
+<div id="tx-summary" class="tx-summary"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <span class="mono tx-spent">Spent this month {% if totals.unavailable %}--{% else %}-{{ totals.spent_minor|minor(user.display_currency) }} {{ user.display_currency }}{% endif %}</span>
+  <span class="mono tx-received">Received this month {% if totals.unavailable %}--{% else %}+{{ totals.received_minor|minor(user.display_currency) }} {{ user.display_currency }}{% endif %}</span>
+</div>

@@ -1,0 +1,43 @@
+{% if pending %}
+<section id="inbox-banner" class="attention"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="attention-head">
+    <span class="dot-warn" aria-hidden="true"></span>
+    <span>Needs Attention ({{ pending | length }})</span>
+  </div>
+  {% for row in pending %}
+  <div class="inbox-row">
+    <div class="tx-main">
+      <p class="tx-title">{{ row.note or "Recurring item" }}</p>
+      <p class="tx-sub">
+        {{ row.source | capitalize }} - {{ row.card_name }} ({{ row.currency }})
+        {% if row.original_currency %} - Billed: {{ row.original_amount_minor|minor(row.original_currency) }} {{ row.original_currency }}{% endif %}
+      </p>
+    </div>
+    <form class="inbox-form" hx-post="/inbox/{{ row.id }}/confirm" hx-swap="none" hx-disabled-elt="find button[type=submit]">
+      <div class="form-error-slot" data-error-slot></div>
+      <input class="input input-small input-amount-inline" type="text" name="amount" aria-label="Amount" inputmode="decimal" placeholder="Enter amount" required data-prefilled="{{ row.amount_minor|minor(row.currency) if row.amount_minor else '' }}"{% if row.amount_minor %} value="{{ row.amount_minor|minor(row.currency) }}"{% endif %}>
+      <span class="inline-ccy-tag mono" data-inbox-ccy>{{ row.currency }}</span>
+      <select class="input input-small" name="pocket_id" aria-label="Pocket" data-initial-currency="{{ row.currency }}">
+        {% for card in cards %}
+        {% for pocket in card.pockets %}
+        {% if not pocket.is_archived %}
+        <option value="{{ pocket.id }}" data-currency="{{ pocket.currency }}"{% if pocket.id == row.pocket_id %} selected{% endif %}>{{ card.name }} - {{ pocket.currency }}</option>
+        {% endif %}
+        {% endfor %}
+        {% endfor %}
+      </select>
+      <input class="input input-small" type="date" name="tx_date" aria-label="Date" value="{{ row.tx_date }}">
+      <button type="submit" class="btn btn-confirm btn-small">Confirm</button>
+    </form>
+    <div class="tx-actions">
+      <button type="button" class="btn btn-ghost btn-small" hx-post="/inbox/{{ row.id }}/skip" hx-swap="none" hx-disabled-elt="this">Skip</button>
+      {% if row.recurring_id %}
+      <button type="button" class="btn btn-danger btn-small" hx-post="/inbox/{{ row.id }}/cancel-recurring" hx-swap="none" hx-confirm="Pause this recurring item? You can resume it in Recurring." hx-disabled-elt="this">Stop</button>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% else %}
+<div id="inbox-banner"{% if oob %} hx-swap-oob="true"{% endif %}></div>
+{% endif %}

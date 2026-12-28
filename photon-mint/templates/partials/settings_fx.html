@@ -1,0 +1,62 @@
+{% macro fx_table(rows, display_currency) %}
+<div class="fx-table-wrap">
+  <table class="fx-table">
+    <thead>
+      <tr>
+        <th>Currency</th>
+        <th class="num">-&gt; {{ display_currency }}</th>
+        <th class="num col-hide-sm">1 USD -&gt; unit</th>
+        <th class="num col-hide-sm">Date</th>
+        <th>Source</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td class="mono">{{ row.currency }}</td>
+        <td class="num mono fx-col-disp">
+          <span>{{ row.to_display }}</span>
+          <span class="fx-mobile-sub">1 USD -&gt; {{ row.from_usd }}</span>
+        </td>
+        <td class="num mono col-hide-sm">{{ row.from_usd }}</td>
+        <td class="num mono col-hide-sm">{{ row.rate_date }}</td>
+        <td class="mono fx-col-src">
+          <span>{{ row.source }}</span>
+          <span class="fx-mobile-sub">{{ row.rate_date[5:] }}</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+<section id="settings-fx" class="panel"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 class="panel-title">Exchange Rates</h2>
+  <div class="fx-summary-row">
+    {% if fx_meta %}
+    <div class="fx-summary-meta">
+      <p class="page-sub">Last fetched: <span class="mono">{{ fx_meta.rate_date }}</span>{% if fx_meta.fetched_at %} <span class="mono fx-fetched">{{ fx_meta.fetched_at[:16] }} UTC</span>{% endif %}</p>
+      {% if fx_sources %}
+      <div class="fx-sources">
+        {% for src in fx_sources %}
+        <span class="badge mono">{{ src }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="page-sub">No rates fetched yet.</p>
+    {% endif %}
+    <button type="button" class="btn btn-small" hx-post="/fx/refresh" hx-swap="none" hx-disabled-elt="this">Refresh Today's Rates</button>
+  </div>
+  <p class="fx-note">freedomkz: (buy+sell)/2 mid-rate (debit may include spread). nbk: official NBK mid-rate.</p>
+  {% if fx_primary_rows %}
+  {{ fx_table(fx_primary_rows, fx_display_currency) }}
+  {% endif %}
+  {% if fx_other_rows %}
+  <details class="collapsible mt-md" data-collapse-key="fx-all">
+    <summary>All fetched currencies ({{ fx_other_rows | length }})</summary>
+    {{ fx_table(fx_other_rows, fx_display_currency) }}
+  </details>
+  {% endif %}
+</section>

@@ -1,0 +1,25 @@
+<section id="settings-preferences" class="panel"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 class="panel-title">Preferences</h2>
+  <form hx-post="/preferences" hx-swap="none" hx-disabled-elt="find button[type=submit]">
+    <div class="form-error-slot" data-error-slot></div>
+    <div class="settings-fields mt-sm">
+      <label class="field">
+        <span class="field-label">Display currency</span>
+        <select class="input" name="display_currency">
+          {% for code in currencies %}
+          <option value="{{ code }}"{% if code == user.display_currency %} selected{% endif %}>{{ code }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Timezone</span>
+        <select class="input" name="timezone">
+          {% for tz in timezones %}
+          <option value="{{ tz }}"{% if tz == user.timezone %} selected{% endif %}>{{ tz }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <button type="submit" class="btn btn-primary mt-md">Save Preferences</button>
+  </form>
+</section>

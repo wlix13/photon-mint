@@ -1,0 +1,87 @@
+<div id="recurring-list"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if views %}
+  <div class="panel table-panel">
+    <table class="ledger rec-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="col-hide-sm">Cadence</th>
+          <th class="col-hide-sm">Pocket</th>
+          <th class="num">Amount</th>
+          <th class="num">Next due</th>
+          <th class="num">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for view in views %}
+        {% set item = view.item %}
+        <tr{% if not item.is_active %} class="is-paused"{% endif %}>
+          <td class="rec-col-item">
+            <div>
+              <strong>{{ item.name }}</strong>
+              {% for tag in item.tags %}
+              <span class="tag-chip"><span class="tag-dot" style="background: {{ tag.color_hex }}"></span>{{ tag.name }}</span>
+              {% endfor %}
+            </div>
+            <div class="mobile-card-sub">{{ view.cadence }} - {{ item.card_name }} ({{ item.pocket_currency }})</div>
+            {% if view.metadata %}
+            <div class="muted-caption">
+              {% for key, value in view.metadata.items() %}
+              {% if key == "manage_url" and value and value is string and value.lower().startswith(("http://", "https://")) %}
+              <a class="link-arrow" href="{{ value }}" target="_blank" rel="noopener noreferrer">Manage -&gt;</a>
+              {% elif value != "" %}
+              <span class="mono meta-kv-tag">{{ key }}: {{ value }}</span>
+              {% endif %}
+              {% endfor %}
+            </div>
+            {% endif %}
+          </td>
+          <td class="col-hide-sm">{{ view.cadence }}</td>
+          <td class="col-hide-sm">
+            {{ item.card_name }} ({{ item.pocket_currency }})
+            {% if item.billing_currency != item.pocket_currency %}<span class="mono">Cross</span>{% endif %}
+          </td>
+          <td class="num rec-col-amount">
+            {% if item.billing_amount_minor %}
+            {{ item.billing_amount_minor|minor(item.billing_currency) }} {{ item.billing_currency }}
+            <div class="mono">{{ view.monthly|minor(item.billing_currency) }}/mo</div>
+            {% else %}
+            <span class="badge badge-variable">Variable</span>
+            {% endif %}
+          </td>
+          <td class="num rec-col-due">
+            <div class="mono">{{ item.next_due_date }}</div>
+            {% if item.is_active and view.days_until_due <= 7 %}
+            <span class="badge badge-due">in {{ view.days_until_due }}d</span>
+            {% elif item.is_active %}
+            <span class="mono">in {{ view.days_until_due }}d</span>
+            {% else %}
+            <span class="badge">paused</span>
+            {% endif %}
+          </td>
+          <td class="num rec-col-actions">
+            <div class="tx-actions">
+              {% if view.eligible_auto %}
+              <button type="button" class="btn btn-ghost btn-small" hx-post="/recurring/{{ item.id }}/toggle-auto" hx-vals='{{ {"tag_id": active_tag or ""} | tojson }}' hx-swap="none" hx-disabled-elt="this">{{ "Auto" if item.auto_confirm else "Prompt" }}</button>
+              {% else %}
+              <button type="button" class="btn btn-ghost btn-small" disabled title="Prompt required for variable or cross-currency items" aria-label="Prompt only (variable or cross-currency)">Prompt</button>
+              {% endif %}
+              <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/recurring-edit/{{ item.id }}?tag_id={{ (active_tag or '') | urlencode }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Edit</button>
+              <button type="button" class="btn btn-ghost btn-small" hx-post="/recurring/{{ item.id }}/toggle-active" hx-vals='{{ {"tag_id": active_tag or ""} | tojson }}' hx-swap="none" hx-disabled-elt="this">{{ "Pause" if item.is_active else "Resume" }}</button>
+              {% if not view.has_history %}
+              <button type="button" class="btn btn-danger btn-small" hx-delete="/recurring/{{ item.id }}" hx-vals='{{ {"tag_id": active_tag or ""} | tojson }}' hx-swap="none" hx-confirm="Delete this recurring item?" hx-disabled-elt="this">Delete</button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="panel empty-state">
+    <p class="empty-hint">Track subscriptions, servers, domains, or variable monthly bills using your own tags.</p>
+    <button type="button" class="btn btn-primary" hx-get="/partials/recurring-new" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">+ Add Recurring Item</button>
+  </div>
+  {% endif %}
+</div>

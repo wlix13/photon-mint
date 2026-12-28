@@ -1,0 +1,45 @@
+<section id="hero" class="panel summary-panel"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div>
+    <p class="bal-label">Total Balance</p>
+    <p class="hero-total">
+      {% if hero.hero_total.unavailable %}--{% else %}{{ hero.hero_total.amount_minor|minor(user.display_currency) }}{% endif %}
+      <span class="hero-currency">{{ user.display_currency }}</span>
+    </p>
+    {% if hero.allocation %}
+    <div class="alloc-bar" aria-label="Currency breakdown">
+      {% for seg in hero.allocation %}
+      <span class="alloc-seg" style="width: {{ seg.pct }}%; background: {{ seg.color }}"></span>
+      {% endfor %}
+    </div>
+    <div class="alloc-legend">
+      {% for seg in hero.allocation %}
+      <span class="alloc-item"><span class="alloc-dot" style="background: {{ seg.color }}"></span>{{ seg.label }} {{ seg.pct }}%</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="summary-metrics">
+    <div class="s-metric">
+      <p class="s-metric-label">Spent this month</p>
+      <p class="s-metric-val is-spent">
+        {% if hero.totals.unavailable %}--{% else %}{{ hero.totals.spent_minor|minor(user.display_currency) }}{% endif %}
+        <span class="stat-currency">{{ user.display_currency }}</span>
+      </p>
+    </div>
+    <div class="s-metric">
+      <p class="s-metric-label">Received this month</p>
+      <p class="s-metric-val is-received">
+        {% if hero.totals.unavailable %}--{% else %}{{ hero.totals.received_minor|minor(user.display_currency) }}{% endif %}
+        <span class="stat-currency">{{ user.display_currency }}</span>
+      </p>
+    </div>
+    <div class="s-metric">
+      <p class="s-metric-label">Recurring burn / mo</p>
+      <p class="s-metric-val">
+        {% if hero.burn.unavailable %}--{% else %}{{ hero.burn.amount_minor|minor(user.display_currency) }}{% endif %}
+        <span class="stat-currency">{{ user.display_currency }}</span>
+      </p>
+      {% if hero.burn.variable_count %}<p class="s-metric-sub">+ {{ hero.burn.variable_count }} variable</p>{% endif %}
+    </div>
+  </div>
+</section>

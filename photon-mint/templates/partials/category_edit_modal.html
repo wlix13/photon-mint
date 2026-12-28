@@ -1,0 +1,27 @@
+<div class="modal-backdrop" data-modal-close></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="category-edit-title">
+  <div class="modal-head">
+    <h2 id="category-edit-title" class="modal-title">Edit Category</h2>
+    <button type="button" class="modal-close" data-modal-close aria-label="Close">Close</button>
+  </div>
+  <form hx-patch="/categories/{{ category.id }}" hx-swap="none" hx-disabled-elt="find button[type=submit]">
+    <div class="form-error-slot" data-error-slot></div>
+    <label class="field">
+      <span class="field-label">Name</span>
+      <input class="input" type="text" name="name" maxlength="60" value="{{ category.name }}" required>
+    </label>
+    <label class="field">
+      <span class="field-label">Kind</span>
+      <select class="input" name="kind">
+        <option value="expense"{% if category.kind == "expense" %} selected{% endif %}>Expense</option>
+        <option value="income"{% if category.kind == "income" %} selected{% endif %}>Income</option>
+        <option value="both"{% if category.kind == "both" %} selected{% endif %}>Both</option>
+      </select>
+    </label>
+    <label class="check-field">
+      <input type="checkbox" name="archive" value="1">
+      <span>Archive category</span>
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">Save Category</button>
+  </form>
+</div>
