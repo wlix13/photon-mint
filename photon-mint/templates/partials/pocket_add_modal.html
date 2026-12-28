@@ -1,0 +1,28 @@
+<div class="modal-backdrop" data-modal-close></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="pocket-add-title">
+  <div class="modal-head">
+    <h2 id="pocket-add-title" class="modal-title">Add Pocket to {{ card.name }}</h2>
+    <button type="button" class="modal-close" data-modal-close aria-label="Close">Close</button>
+  </div>
+  <form hx-post="/cards/{{ card.id }}/pockets" hx-swap="none" hx-disabled-elt="find button[type=submit]">
+    <div class="form-error-slot" data-error-slot></div>
+    {% if currencies %}
+    <label class="field">
+      <span class="field-label">Currency</span>
+      <select class="input" name="currency" required>
+        <option value="" disabled selected>Select currency</option>
+        {% for code in currencies %}
+        <option value="{{ code }}">{{ code }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Initial balance</span>
+      <input class="input" type="text" name="initial_balance" inputmode="decimal" placeholder="0.00" autocomplete="off">
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">Add Pocket</button>
+    {% else %}
+    <p class="empty-hint">This card already has pockets in every supported currency.</p>
+    {% endif %}
+  </form>
+</div>

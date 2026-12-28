@@ -1,0 +1,66 @@
+<section id="settings-categories" class="panel"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 class="panel-title">Categories</h2>
+  {% set expense_cats = categories | selectattr("kind", "in", ["expense", "both"]) | list %}
+  {% set income_cats = categories | selectattr("kind", "in", ["income", "both"]) | list %}
+  <div class="cat-split">
+    <div>
+      <p class="cat-col-title">Expense ({{ expense_cats | length }})</p>
+      <ul class="settings-list">
+        {% for category in expense_cats %}
+        <li class="settings-row">
+          <span class="settings-name">{{ category.name }}{% if category.kind == "both" %} <span class="mono">both</span>{% endif %}</span>
+          <span class="settings-actions">
+            <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/category-edit/{{ category.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Edit</button>
+            <button type="button" class="btn btn-danger btn-small" hx-patch="/categories/{{ category.id }}" hx-vals='{{ {"name": category.name, "kind": category.kind, "archive": "1"} | tojson }}' hx-swap="none" hx-confirm="Archive this category?" hx-disabled-elt="this">Archive</button>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div>
+      <p class="cat-col-title">Income ({{ income_cats | length }})</p>
+      <ul class="settings-list">
+        {% for category in income_cats %}
+        <li class="settings-row">
+          <span class="settings-name">{{ category.name }}{% if category.kind == "both" %} <span class="mono">both</span>{% endif %}</span>
+          <span class="settings-actions">
+            <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/category-edit/{{ category.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Edit</button>
+            <button type="button" class="btn btn-danger btn-small" hx-patch="/categories/{{ category.id }}" hx-vals='{{ {"name": category.name, "kind": category.kind, "archive": "1"} | tojson }}' hx-swap="none" hx-confirm="Archive this category?" hx-disabled-elt="this">Archive</button>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  <form hx-post="/categories" hx-swap="none" hx-disabled-elt="find button[type=submit]" class="settings-add-form">
+    <div class="form-error-slot" data-error-slot></div>
+    <input class="input" type="text" name="name" maxlength="60" aria-label="New category name" placeholder="New category name" required>
+    <select class="input" name="kind" aria-label="Category kind">
+      <option value="expense">Expense</option>
+      <option value="income">Income</option>
+      <option value="both">Both</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Add Category</button>
+  </form>
+  {% if archived_categories %}
+  <details class="collapsible archived-strip" data-collapse-key="archived-categories">
+    <summary>Archived ({{ archived_categories | length }})</summary>
+    <ul class="settings-list">
+      {% for category in archived_categories %}
+      <li class="settings-row">
+        <span class="settings-name">{{ category.name }} <span class="mono">{{ category.kind }}</span></span>
+        <span class="settings-actions">
+          <button type="button" class="btn btn-ghost btn-small" hx-patch="/categories/{{ category.id }}" hx-vals='{{ {"name": category.name, "kind": category.kind, "archive": "0"} | tojson }}' hx-swap="none" hx-disabled-elt="this">Restore</button>
+          {% if category.ref_count == 0 %}
+          <button type="button" class="btn btn-danger btn-small" hx-delete="/categories/{{ category.id }}" hx-confirm="Delete this category permanently?" hx-swap="none" hx-disabled-elt="this">Delete</button>
+          {% else %}
+          <span class="mono cat-in-use">in use ({{ category.ref_count }})</span>
+          <button type="button" class="btn btn-danger btn-small" disabled title="Archive and remove all transactions or recurring items first">Delete</button>
+          {% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>

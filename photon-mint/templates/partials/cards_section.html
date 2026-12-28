@@ -1,0 +1,103 @@
+<section id="cards-section" class="cards-section"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="section-head">
+    <h2 class="section-title">Cards &amp; Pockets</h2>
+    <div class="section-actions">
+      {% if cards %}
+      <button type="button" class="btn btn-ghost btn-small" data-cards-toggle-all aria-label="Collapse all cards">Collapse all</button>
+      {% endif %}
+      <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/card-new" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">+ Add Card</button>
+    </div>
+  </div>
+  {% if cards %}
+  <div class="cards-stack">
+    {% for card in cards %}
+    {% set summary = card_summaries[card.id] %}
+    <article class="panel card-panel" data-card-id="{{ card.id }}">
+      <button type="button" class="card-toggle" data-card-toggle aria-expanded="true" aria-controls="card-body-{{ card.id }}">
+        <span class="card-toggle-main">
+          <span class="card-dot" style="background: {{ card.color_hex }}" aria-hidden="true"></span>
+          <span class="card-title-wrap">
+            <span class="card-name">{{ card.name }}</span>
+            {% if card.institution %}<span class="card-institution">{{ card.institution }}</span>{% endif %}
+          </span>
+        </span>
+        <span class="card-toggle-meta">
+          <span class="card-total">
+            {% if summary.unavailable %}FX unavailable{% else %}{{ summary.total_minor|minor(display_currency) }} <span class="card-total-ccy">{{ display_currency }}</span>{% endif %}
+          </span>
+          <span class="card-pocket-count" title="{{ summary.funded_count }} funded of {{ summary.active_count }} active pockets">
+            {% if summary.active_count %}{{ summary.funded_count }}/{{ summary.active_count }} pockets{% else %}0 pockets{% endif %}
+          </span>
+          {% if not card.include_in_total %}<span class="badge card-excluded-badge">Excluded from total</span>{% endif %}
+        </span>
+        <svg class="card-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div id="card-body-{{ card.id }}" class="card-body">
+        <div class="card-body-actions">
+          <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/pocket-add/{{ card.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">+ Pocket</button>
+          <button type="button" class="btn btn-ghost btn-small" hx-get="/partials/card-edit/{{ card.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Edit</button>
+        </div>
+        {% if summary.active_pockets %}
+        <div class="pocket-grid">
+          {% for pocket in summary.active_pockets %}
+          <div class="pocket-chip{% if pocket.balance_minor == 0 %} is-zero{% endif %}">
+            <button type="button" class="chip-main" data-chip-toggle aria-haspopup="menu" aria-expanded="false" aria-label="{{ card.name }} {{ pocket.currency }} actions">
+              <span class="chip-currency">{{ pocket.currency }} <span class="chip-cue" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></span>
+              <span class="chip-balance">{{ pocket.balance_minor|minor(pocket.currency) }}</span>
+              {% set view = pocket_views[pocket.id] %}
+              {% if pocket.currency != display_currency and view.amount_minor is not none %}
+              <span class="chip-converted">~{{ view.amount_minor|minor(display_currency) }} {{ display_currency }}{% if view.estimated %} est.{% endif %}</span>
+              {% endif %}
+            </button>
+            <div class="chip-menu" role="menu" hidden>
+              <button type="button" class="chip-menu-item" role="menuitem" hx-get="/partials/quick-add?tab=spent&amp;pocket_id={{ pocket.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Log Spent</button>
+              <button type="button" class="chip-menu-item" role="menuitem" hx-get="/partials/quick-add?tab=received&amp;pocket_id={{ pocket.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Log Received</button>
+              <button type="button" class="chip-menu-item" role="menuitem" hx-get="/partials/quick-add?tab=transfer&amp;pocket_id={{ pocket.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Transfer</button>
+              <button type="button" class="chip-menu-item" role="menuitem" hx-get="/partials/reconcile/{{ pocket.id }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">Set Real Balance</button>
+              <button type="button" class="chip-menu-item chip-menu-warn" role="menuitem" hx-patch="/pockets/{{ pocket.id }}" hx-vals='{"archive":"1"}' hx-swap="none" hx-confirm="Archive this pocket? Its history stays intact." hx-disabled-elt="this">Archive</button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted-caption">No active pockets.</p>
+        {% endif %}
+        {% if summary.archived_count > 0 %}
+        <details class="collapsible archived-strip archived-pockets" data-collapse-key="arch-pockets:{{ card.id }}">
+          <summary>Archived pockets ({{ summary.archived_count }})</summary>
+          <ul class="settings-list">
+            {% for pocket in summary.archived_pockets %}
+            <li class="settings-row">
+              <span class="settings-name"><span class="mono">{{ pocket.currency }}</span> {{ pocket.balance_minor|minor(pocket.currency) }}</span>
+              <button type="button" class="btn btn-ghost btn-small" hx-patch="/pockets/{{ pocket.id }}" hx-vals='{"archive":"0"}' hx-swap="none" hx-disabled-elt="this">Restore</button>
+            </li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="panel empty-state">
+    <h3 class="card-title">No cards yet</h3>
+    <p class="empty-hint">Add your first bank card and its currency pockets to track real balances and historical exchange rates.</p>
+    <button type="button" class="btn btn-primary" hx-get="/partials/card-new" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">+ Add your first card</button>
+    <p class="empty-note">Defaults are set to USD and UTC - <a href="/settings" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top">change in Settings</a></p>
+  </div>
+  {% endif %}
+  {% if archived_cards %}
+  <details class="collapsible archived-strip" data-collapse-key="archived-cards">
+    <summary>Archived cards ({{ archived_cards | length }})</summary>
+    <ul class="settings-list">
+      {% for card in archived_cards %}
+      <li class="settings-row">
+        <span class="settings-name">{{ card.name }}</span>
+        <button type="button" class="btn btn-ghost btn-small" hx-post="/cards/{{ card.id }}/archive" hx-vals='{"archive":"0"}' hx-swap="none" hx-disabled-elt="this">Restore</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>

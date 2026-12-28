@@ -1,0 +1,23 @@
+<div class="modal-backdrop" data-modal-close></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="reconcile-modal-title">
+  <div class="modal-head">
+    <h2 id="reconcile-modal-title" class="modal-title">Set Real Balance</h2>
+    <button type="button" class="modal-close" data-modal-close aria-label="Close">Close</button>
+  </div>
+  <form hx-post="/pockets/{{ pocket.id }}/reconcile" hx-swap="none" hx-disabled-elt="find button[type=submit]" data-reconcile-form data-current="{{ pocket.balance_minor }}">
+    <div class="form-error-slot" data-error-slot></div>
+    <p class="modal-context">{{ pocket.card_name }} - {{ pocket.currency }}</p>
+    <p class="modal-context muted-caption">Current balance: {{ pocket.balance_minor|minor(pocket.currency) }} {{ pocket.currency }}</p>
+    <label class="field">
+      <span class="field-label">Real balance</span>
+      <input class="input input-amount" type="text" name="target_balance" inputmode="decimal" autocomplete="off" required autofocus data-reconcile-target data-currency="{{ pocket.currency }}">
+    </label>
+    <p class="rate-hint" data-reconcile-preview hidden></p>
+    <label class="field">
+      <span class="field-label">Note (optional)</span>
+      <input class="input" type="text" name="note" maxlength="200" autocomplete="off">
+    </label>
+    <input type="hidden" name="tx_date" value="{{ today }}">
+    <button type="submit" class="btn btn-primary btn-block">Update Balance</button>
+  </form>
+</div>

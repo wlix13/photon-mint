@@ -1,0 +1,21 @@
+<div id="recurring-summary" class="rec-stats"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div>
+    <p class="bal-label">Normalized Monthly Burn</p>
+    <p class="s-metric-val">
+      {% if burn.unavailable %}--{% else %}{{ burn.amount_minor|minor(user.display_currency) }} {{ user.display_currency }}{% endif %}
+      {% if burn.variable_count %}<span class="mono">+ {{ burn.variable_count }} variable</span>{% endif %}
+    </p>
+  </div>
+  <div>
+    <p class="bal-label">Cash Needed Next 14 Days</p>
+    {% if cash_needed %}
+    <p class="cash-pills">
+      {% for currency, amount in cash_needed.items() %}
+      <span class="chip-mono">{{ amount|minor(currency) }} {{ currency }}</span>
+      {% endfor %}
+    </p>
+    {% else %}
+    <p class="muted-caption">None due in next 14 days</p>
+    {% endif %}
+  </div>
+</div>

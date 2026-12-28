@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% set active_page = "settings" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Settings</h1>
+    <p class="page-sub">Workspace preferences, categories, recurring tags, exchange rates and backups</p>
+  </div>
+</div>
+
+<div class="settings-grid">
+  <div class="settings-col">
+    {% include "partials/settings_categories.html" %}
+    {% include "partials/settings_tags.html" %}
+  </div>
+  <div class="settings-col">
+    {% include "partials/settings_preferences.html" %}
+    {% include "partials/settings_fx.html" %}
+    <section class="panel">
+      <h2 class="panel-title">Data Export</h2>
+      <div class="export-grid">
+        <a class="export-card" href="/export/transactions.csv">
+          <strong>Export Transactions (CSV)</strong>
+          <span>Confirmed ledger rows</span>
+        </a>
+        <a class="export-card" href="/export/backup.json">
+          <strong>Full Workspace Backup (JSON)</strong>
+          <span>Cards, pockets, rules</span>
+        </a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

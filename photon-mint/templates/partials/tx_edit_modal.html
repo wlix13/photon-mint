@@ -1,0 +1,93 @@
+<div class="modal-backdrop" data-modal-close></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="tx-edit-title">
+  <div class="modal-head">
+    <h2 id="tx-edit-title" class="modal-title">Edit {{ "Transfer" if is_transfer else KIND_LABELS[tx.kind] }}</h2>
+    <button type="button" class="modal-close" data-modal-close aria-label="Close">Close</button>
+  </div>
+  {% set filter_vals = {"month": filters.month or "", "card_id": filters.card_id or "", "filter_pocket_id": filters.pocket_id or "", "filter_category_id": filters.category_id or "", "kind": filters.kind or "", "q": filters.q or ""} | tojson %}
+  {% if is_transfer %}
+  <form data-transfer-form data-source-currency="{{ source.currency }}" data-dest-currency="{{ dest.currency }}" hx-patch="/transactions/{{ tx.id }}" hx-vals='{{ filter_vals }}' hx-swap="none" hx-disabled-elt="find button[type=submit]">
+    <div class="form-error-slot" data-error-slot></div>
+    <p class="modal-context">{{ source.card_name }} ({{ source.currency }}) -&gt; {{ dest.card_name }} ({{ dest.currency }})</p>
+    <label class="field">
+      <span class="field-label">Amount sent ({{ source.currency }})</span>
+      <input class="input" type="text" name="out_amount" inputmode="decimal" required value="{{ tx.amount_minor|minor(source.currency) }}" autocomplete="off">
+    </label>
+    <label class="field">
+      <span class="field-label">Amount received ({{ dest.currency }})</span>
+      <input class="input" type="text" name="in_amount" inputmode="decimal" required value="{{ pair.amount_minor|minor(dest.currency) }}" autocomplete="off">
+    </label>
+    <p class="rate-hint" data-rate-hint hidden></p>
+    <label class="field">
+      <span class="field-label">Date</span>
+      <input class="input" type="date" name="tx_date" value="{{ tx.tx_date }}">
+    </label>
+    <label class="field">
+      <span class="field-label">Note</span>
+      <input class="input" type="text" name="note" maxlength="200" value="{{ tx.note }}" autocomplete="off">
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">Save Transfer</button>
+  </form>
+  {% else %}
+  <form hx-patch="/transactions/{{ tx.id }}" hx-vals='{{ filter_vals }}' hx-swap="none" hx-disabled-elt="find button[type=submit]">
+    <div class="form-error-slot" data-error-slot></div>
+    <label class="field">
+      <span class="field-label">Amount ({{ tx.currency }})</span>
+      <input class="input input-amount" type="text" name="amount" inputmode="decimal" required value="{{ tx.amount_minor|minor(tx.currency) }}" autocomplete="off" autofocus>
+    </label>
+    <label class="field">
+      <span class="field-label">Pocket</span>
+      <select class="input" name="pocket_id" required>
+        {% for card in cards %}
+        {% if card.pockets %}<optgroup label="{{ card.name }}">{% endif %}
+        {% for pocket in card.pockets %}
+        {% if not pocket.is_archived %}
+        <option value="{{ pocket.id }}"{% if pocket.id == tx.pocket_id %} selected{% endif %}>{{ card.name }} - {{ pocket.currency }}</option>
+        {% endif %}
+        {% endfor %}
+        {% if card.pockets %}</optgroup>{% endif %}
+        {% endfor %}
+      </select>
+    </label>
+    {% if tx.kind == "expense" %}
+    <details class="collapsible"{% if tx.original_currency %} open{% endif %}>
+      <summary>Billed in another currency?</summary>
+      <label class="field">
+        <span class="field-label">Original amount</span>
+        <input class="input" type="text" name="original_amount" inputmode="decimal" autocomplete="off" value="{{ tx.original_amount_minor|minor(tx.original_currency) if tx.original_currency and tx.original_amount_minor is not none else '' }}">
+      </label>
+      <label class="field">
+        <span class="field-label">Original currency</span>
+        <select class="input" name="original_currency">
+          <option value="">Same as pocket</option>
+          {% for code in currencies %}
+          <option value="{{ code }}"{% if code == tx.original_currency %} selected{% endif %}>{{ code }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </details>
+    {% endif %}
+    {% if tx.kind in ("expense", "income") %}
+    <label class="field">
+      <span class="field-label">Category</span>
+      <select class="input" name="category_id">
+        <option value="">None</option>
+        {% set options = expense_categories if tx.kind == "expense" else income_categories %}
+        {% for category in options %}
+        <option value="{{ category.id }}"{% if category.id == tx.category_id %} selected{% endif %}>{{ category.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label class="field">
+      <span class="field-label">Date</span>
+      <input class="input" type="date" name="tx_date" value="{{ tx.tx_date }}">
+    </label>
+    <label class="field">
+      <span class="field-label">Note</span>
+      <input class="input" type="text" name="note" maxlength="200" value="{{ tx.note }}" autocomplete="off">
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">Save Transaction</button>
+  </form>
+  {% endif %}
+</div>

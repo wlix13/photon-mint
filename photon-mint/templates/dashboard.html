@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% set active_page = "dashboard" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-sub">Multi-currency overview</p>
+  </div>
+  <span class="mono">{{ month_label }}</span>
+</div>
+
+{% include "partials/hero.html" %}
+{% include "partials/inbox_banner.html" %}
+
+<div class="dash-grid">
+  {% include "partials/cards_section.html" %}
+  {% include "partials/recent_activity.html" %}
+</div>
+{% endblock %}

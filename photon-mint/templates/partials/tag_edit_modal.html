@@ -1,0 +1,32 @@
+<div class="modal-backdrop" data-modal-close></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="tag-edit-title">
+  <div class="modal-head">
+    <h2 id="tag-edit-title" class="modal-title">Edit Tag</h2>
+    <button type="button" class="modal-close" data-modal-close aria-label="Close">Close</button>
+  </div>
+  <form hx-patch="/tags/{{ tag.id }}" hx-swap="none" hx-disabled-elt="find button[type=submit]">
+    <div class="form-error-slot" data-error-slot></div>
+    <label class="field">
+      <span class="field-label">Name</span>
+      <input class="input" type="text" name="name" maxlength="60" value="{{ tag.name }}" required>
+    </label>
+    <fieldset class="field">
+      <legend class="field-label">Color</legend>
+      <div class="swatch-row">
+        {% set swatches = SWATCHES %}
+        {% for hex in swatches %}
+        <label class="swatch">
+          <input type="radio" name="color_hex" value="{{ hex }}" aria-label="Color {{ hex }}"{% if tag.color_hex == hex %} checked{% endif %}>
+          <span class="swatch-dot" style="--swatch: {{ hex }}"></span>
+        </label>
+        {% endfor %}
+        <label class="swatch swatch-custom">
+          <input type="radio" name="color_hex" value="{{ tag.color_hex if tag.color_hex not in swatches else 'custom' }}" aria-label="Custom color" data-custom-swatch{% if tag.color_hex not in swatches %} checked{% endif %}>
+          <span class="swatch-dot swatch-custom-dot">+</span>
+        </label>
+        <input class="input input-swatch" type="text" name="custom_hex" maxlength="7" aria-label="Custom hex color" placeholder="#rrggbb" data-custom-hex{% if tag.color_hex not in swatches %} value="{{ tag.color_hex }}"{% endif %}>
+      </div>
+    </fieldset>
+    <button type="submit" class="btn btn-primary btn-block">Save Tag</button>
+  </form>
+</div>

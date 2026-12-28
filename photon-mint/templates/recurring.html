@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% set active_page = "recurring" %}
+{% block title %}Recurring{% endblock %}
+{% block content %}
+<div class="rec-bar">
+  <div>
+    <h1 class="page-title">Recurring</h1>
+    <p class="page-sub">Subscriptions, servers, domains and variable bills</p>
+  </div>
+  {% include "partials/recurring_summary.html" %}
+</div>
+
+<div class="toolbar">
+  {% include "partials/recurring_tag_bar.html" %}
+  <div class="toolbar-group">
+    <button type="button" class="btn btn-primary btn-small" hx-get="/partials/recurring-new?tag_id={{ (active_tag or '') | urlencode }}" hx-target="#modal-root" hx-swap="innerHTML" hx-disabled-elt="this">+ Add Recurring</button>
+    <a class="link-arrow" href="/settings" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML show:window:top">Manage Tags -&gt;</a>
+  </div>
+</div>
+
+{% include "partials/recurring_list.html" %}
+{% endblock %}

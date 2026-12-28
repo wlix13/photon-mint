@@ -1,0 +1,66 @@
+<div class="modal-backdrop" data-modal-close></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
+  <div class="modal-head">
+    <h2 id="card-modal-title" class="modal-title">{{ "Edit Card" if mode == "edit" else "Add Card" }}</h2>
+    <button type="button" class="modal-close" data-modal-close aria-label="Close">Close</button>
+  </div>
+  <form {% if mode == "edit" %}hx-patch="/cards/{{ card.id }}"{% else %}hx-post="/cards"{% endif %} hx-swap="none" hx-disabled-elt="find button[type=submit]">
+    <div class="form-error-slot" data-error-slot></div>
+    <label class="field">
+      <span class="field-label">Card name</span>
+      <input class="input" type="text" name="name" maxlength="60" required value="{{ card.name if card else '' }}">
+    </label>
+    <label class="field">
+      <span class="field-label">Institution (optional)</span>
+      <input class="input" type="text" name="institution" maxlength="60" value="{{ card.institution if card else '' }}">
+    </label>
+    <fieldset class="field">
+      <legend class="field-label">Color</legend>
+      <div class="swatch-row">
+        {% set swatches = SWATCHES %}
+        {% set is_custom = card and card.color_hex not in swatches %}
+        {% for hex in swatches %}
+        <label class="swatch">
+          <input type="radio" name="color_hex" value="{{ hex }}" aria-label="Color {{ hex }}"{% if (card and card.color_hex == hex) or (not card and loop.first) %} checked{% endif %}>
+          <span class="swatch-dot" style="--swatch: {{ hex }}"></span>
+        </label>
+        {% endfor %}
+        <label class="swatch swatch-custom">
+          <input type="radio" name="color_hex" value="{{ card.color_hex if is_custom else 'custom' }}" aria-label="Custom color" data-custom-swatch{% if is_custom %} checked{% endif %}>
+          <span class="swatch-dot swatch-custom-dot">+</span>
+        </label>
+        <input class="input input-swatch" type="text" name="custom_hex" maxlength="7" aria-label="Custom hex color" placeholder="#rrggbb" value="{{ card.color_hex if is_custom else '' }}" data-custom-hex>
+      </div>
+    </fieldset>
+    <label class="check-field">
+      <input type="checkbox" name="include_in_total"{% if not card or card.include_in_total %} checked{% endif %}>
+      <span>Include in Total Balance</span>
+    </label>
+    {% if mode == "new" %}
+    <fieldset class="field">
+      <legend class="field-label">Currency pockets</legend>
+      <div data-pocket-rows>
+        <div class="pocket-row" data-pocket-row>
+          <select class="input" name="pocket_currency" aria-label="Pocket currency">
+            <option value="">Currency</option>
+            {% for code in currencies %}
+            <option value="{{ code }}">{{ code }}</option>
+            {% endfor %}
+          </select>
+          <input class="input" type="text" name="pocket_balance" aria-label="Initial balance" inputmode="decimal" placeholder="Initial balance" autocomplete="off">
+          <button type="button" class="btn btn-ghost btn-small" data-remove-row aria-label="Remove pocket">x</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-small" data-add-pocket-row>+ Add pocket</button>
+    </fieldset>
+    {% else %}
+    <input type="hidden" name="sort_order" value="{{ card.sort_order }}">
+    {% endif %}
+    <button type="submit" class="btn btn-primary btn-block">{{ "Save Card" if mode == "edit" else "Create Card" }}</button>
+    {% if mode == "edit" %}
+    <div class="modal-danger-zone">
+      <button type="button" class="btn btn-danger btn-block" hx-post="/cards/{{ card.id }}/archive" hx-vals='{"archive":"1"}' hx-swap="none" hx-confirm="Archive this card? Its history stays intact." hx-disabled-elt="this">Archive Card</button>
+    </div>
+    {% endif %}
+  </form>
+</div>
