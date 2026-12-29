@@ -5,9 +5,15 @@
     <span>Needs Attention ({{ pending | length }})</span>
   </div>
   {% for row in pending %}
+  {% set dup_label = possible_duplicates.get(row.id) if possible_duplicates is defined and possible_duplicates else None %}
   <div class="inbox-row">
     <div class="tx-main">
-      <p class="tx-title">{{ row.note or "Recurring item" }}</p>
+      <p class="tx-title">
+        {{ row.note or "Recurring item" }}
+        {% if dup_label %}
+        <span class="badge badge-due">Possible duplicate: {{ dup_label }}</span>
+        {% endif %}
+      </p>
       <p class="tx-sub">
         {{ row.source | capitalize }} - {{ row.card_name }} ({{ row.currency }})
         {% if row.original_currency %} - Billed: {{ row.original_amount_minor|minor(row.original_currency) }} {{ row.original_currency }}{% endif %}
@@ -15,6 +21,11 @@
     </div>
     <form class="inbox-form" hx-post="/inbox/{{ row.id }}/confirm" hx-swap="none" hx-disabled-elt="find button[type=submit]">
       <div class="form-error-slot" data-error-slot></div>
+      <select class="input input-small" name="kind" aria-label="Kind">
+        <option value="expense"{% if row.kind != "income" %} selected{% endif %}>Spent</option>
+        <option value="income"{% if row.kind == "income" %} selected{% endif %}>Received</option>
+      </select>
+      <input class="input input-small inbox-note-input" type="text" name="note" aria-label="Note" maxlength="200" placeholder="Merchant / note" value="{{ row.note or '' }}">
       <input class="input input-small input-amount-inline" type="text" name="amount" aria-label="Amount" inputmode="decimal" placeholder="Enter amount" required data-prefilled="{{ row.amount_minor|minor(row.currency) if row.amount_minor else '' }}"{% if row.amount_minor %} value="{{ row.amount_minor|minor(row.currency) }}"{% endif %}>
       <span class="inline-ccy-tag mono" data-inbox-ccy>{{ row.currency }}</span>
       <select class="input input-small" name="pocket_id" aria-label="Pocket" data-initial-currency="{{ row.currency }}">
@@ -26,6 +37,18 @@
         {% endfor %}
         {% endfor %}
       </select>
+      {% if categories is defined %}
+      {% set archived_cat = archived_categories_by_id.get(row.category_id) if archived_categories_by_id is defined and archived_categories_by_id and row.category_id else None %}
+      <select class="input input-small" name="category_id" aria-label="Category">
+        <option value="">No category</option>
+        {% if archived_cat %}
+        <option value="{{ archived_cat.id }}" selected>{{ archived_cat.name }} (archived)</option>
+        {% endif %}
+        {% for cat in categories %}
+        <option value="{{ cat.id }}"{% if cat.id == row.category_id %} selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
       <input class="input input-small" type="date" name="tx_date" aria-label="Date" value="{{ row.tx_date }}">
       <button type="submit" class="btn btn-confirm btn-small">Confirm</button>
     </form>

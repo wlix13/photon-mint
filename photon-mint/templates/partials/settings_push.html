@@ -1,0 +1,15 @@
+<section id="settings-push" class="panel" data-push-card data-push-scope="{{ user.id }}" data-vapid-public-key="{{ vapid_public_key }}" data-push-configured="{{ '1' if push_configured else '0' }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 class="panel-title">Push Notifications</h2>
+  <p class="page-sub" data-push-count-label>Subscribed devices: <span class="mono" data-push-count>{{ push_device_count }}</span></p>
+  {% if not push_configured %}
+  <p class="fx-note mt-sm">Configure <span class="mono">VAPID_PUBLIC_KEY</span>, <span class="mono">VAPID_PRIVATE_KEY</span>, and <span class="mono">VAPID_SUBJECT</span> to enable iPhone and browser push notifications.</p>
+  {% else %}
+  <p class="fx-note mt-sm" data-push-hint hidden>On iPhone, open Ledger in Safari, tap Share -&gt; Add to Home Screen, then launch the app from your Home Screen to enable push alerts.</p>
+  <p class="fx-note mt-sm" data-push-status></p>
+  <div class="toolbar-group mt-sm">
+    <button type="button" class="btn btn-primary btn-small" data-push-enable>Enable on this device</button>
+    <button type="button" class="btn btn-small" data-push-test hidden>Send test notification</button>
+    <button type="button" class="btn btn-ghost btn-small" data-push-disable hidden>Disable</button>
+  </div>
+  {% endif %}
+</section>

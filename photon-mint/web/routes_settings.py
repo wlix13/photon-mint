@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
@@ -7,11 +8,13 @@ from zoneinfo import ZoneInfo
 from config import Config
 from domain.currency import PIVOT_CURRENCY, compute_cross_rate, format_fx_rate
 from domain.models import CURRENCY_DECIMALS, DomainValidationError, User, Workspace
+from domain.receipt import parse_allowed_senders_json, validate_allowed_senders
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 from infra.cron import default_fx_fetch, ingest_fx_rates
 from infra.fx_table import FxRateTable
 from infra.repository import Repository
+from infra.webpush import parse_vapid_config
 
 from web.deps import (
     TIMEZONE_CHOICES,
@@ -150,13 +153,35 @@ async def settings_context(
         snap["fx_meta"],
         snap["pocket_currencies"],
     )
+    config = get_config(request) if request is not None else None
+    email_domain = config.email_domain if config is not None else None
+    email_address = f"rcpt-{workspace.inbox_token}@{email_domain}" if email_domain else ""
+    allowed_senders = parse_allowed_senders_json(workspace.allowed_senders_json)
+    vapid = (
+        parse_vapid_config(
+            config.vapid_public_key,
+            config.vapid_private_key,
+            config.vapid_subject,
+        )
+        if config is not None
+        else None
+    )
     return {
         "user": user,
+        "workspace": workspace,
         "currencies": sorted(CURRENCY_DECIMALS),
         "timezones": timezones,
         "categories": snap["categories"],
         "archived_categories": snap["archived_categories"],
         "tags": snap["tags"],
+        "email_address": email_address,
+        "email_domain_configured": bool(email_domain),
+        "allowed_senders": allowed_senders,
+        "allowed_senders_text": "\n".join(allowed_senders),
+        "recent_emails": snap["recent_emails"],
+        "vapid_public_key": vapid.public_key if vapid is not None else "",
+        "push_configured": vapid is not None,
+        "push_device_count": snap["push_device_count"],
         **fx_view,
         **(
             await rail_context(
@@ -440,4 +465,24 @@ async def fx_refresh(
         section,
         rail_fx_meta,
         events={"showToast": {"message": message, "tone": tone}},
+    )
+
+
+@router.post("/settings/email-senders")
+async def update_email_senders(
+    request: Request,
+    allowed_senders: Annotated[str, Form()] = "",
+    user_ws: Annotated[tuple[User, Workspace], Depends(require_user)] = None,
+    repo: Annotated[Repository, Depends(get_repo)] = None,
+):
+    user, workspace = user_ws
+    validated = validate_allowed_senders(allowed_senders)
+    encoded = json.dumps(validated)
+    await repo.update_workspace_allowed_senders(workspace.id, encoded)
+    workspace.allowed_senders_json = encoded
+    context = await settings_context(repo, user, workspace, request=request)
+    section = await settings_section(request, "email", context)
+    return await combined_response(
+        section,
+        events={"showToast": {"message": "Allowed senders saved", "tone": "success"}},
     )

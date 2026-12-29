@@ -179,6 +179,7 @@
     closeModal();
     closeAllChipMenus(false);
     syncActiveNav(path);
+    syncPushSettingsUi(nextMain);
     if (pushHistory && (normalizePath(window.location.pathname) !== path || window.location.search || window.location.hash)) {
       history.pushState({ pmTab: path }, "", path);
     }
@@ -446,6 +447,12 @@
   }
 
   document.body.addEventListener("htmx:afterSettle", handleNavRestore);
+  document.body.addEventListener("htmx:afterSettle", function (event) {
+    var target = event && event.detail && event.detail.target;
+    if (target && (target.id === "main-content" || target.id === "settings-push")) {
+      syncPushSettingsUi(target);
+    }
+  });
   document.body.addEventListener("htmx:historyRestore", handleNavRestore);
 
   function extractErrorText(xhr) {
@@ -966,6 +973,54 @@
       return;
     }
 
+    var copyEmail = event.target.closest("[data-copy-email]");
+    if (copyEmail) {
+      var aliasInput = document.querySelector("[data-email-alias]");
+      if (aliasInput) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(aliasInput.value).then(
+            function () {
+              showToast("Receipt address copied", "success");
+            },
+            function () {
+              aliasInput.focus();
+              aliasInput.select();
+              showToast("Copy failed - copy manually", "error");
+            }
+          );
+        } else {
+          aliasInput.focus();
+          aliasInput.select();
+          showToast("Select and copy the address manually", "warning");
+        }
+      }
+      return;
+    }
+
+    var pushQuick = event.target.closest("[data-push-quick]");
+    if (pushQuick) {
+      handlePushQuickToggle(pushQuick);
+      return;
+    }
+
+    var pushEnable = event.target.closest("[data-push-enable]");
+    if (pushEnable) {
+      handlePushEnable(pushEnable);
+      return;
+    }
+
+    var pushDisable = event.target.closest("[data-push-disable]");
+    if (pushDisable) {
+      handlePushDisable(pushDisable);
+      return;
+    }
+
+    var pushTest = event.target.closest("[data-push-test]");
+    if (pushTest) {
+      handlePushTest(pushTest);
+      return;
+    }
+
     var suggest = event.target.closest("[data-metadata-suggest]");
     if (suggest) {
       var key = suggest.getAttribute("data-metadata-suggest");
@@ -1159,9 +1214,441 @@
     }
   });
 
+  function base64UrlToUint8Array(base64String) {
+    var padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    var rawData = window.atob(base64);
+    var output = new Uint8Array(rawData.length);
+    for (var i = 0; i < rawData.length; i++) {
+      output[i] = rawData.charCodeAt(i);
+    }
+    return output;
+  }
+
+  function isStandalonePwa() {
+    return (
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function setPushCount(card, count) {
+    var el = card && card.querySelector("[data-push-count]");
+    if (el && typeof count === "number") el.textContent = String(count);
+  }
+
+  function isIosNonStandalone() {
+    var isIos =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    return isIos && !isStandalonePwa();
+  }
+
+  function getPushCount(card) {
+    var el = card && card.querySelector("[data-push-count]");
+    if (!el) return null;
+    var parsed = parseInt(el.textContent, 10);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  function syncQuickPushButtons(isRegisteredHere, supported, iosNeedsInstall) {
+    document.querySelectorAll("[data-push-quick]").forEach(function (btn) {
+      var label = btn.querySelector("[data-push-quick-label]");
+      if (iosNeedsInstall) {
+        btn.hidden = false;
+        btn.setAttribute("title", "Add to Home Screen on iPhone to enable alerts");
+        if (label) label.textContent = "Enable alerts";
+        return;
+      }
+      if (!supported || isRegisteredHere || Notification.permission === "denied") {
+        btn.hidden = true;
+        return;
+      }
+      btn.hidden = false;
+      btn.setAttribute("title", "Enable push alerts on this device");
+      if (label) label.textContent = "Enable alerts";
+    });
+  }
+
+  var PENDING_PUSH_SUB_PREFIX = "pm.push.pendingSubscribe.v1:";
+  var PENDING_PUSH_UNSUB_PREFIX = "pm.push.pendingUnsubscribe.v1:";
+  var REGISTERED_PUSH_PREFIX = "pm.push.registered.v1:";
+  var pushStateMem = {};
+  var pushStateWriteFailed = {};
+
+  function getPushScopeId(card, button) {
+    var el = card || button || document.querySelector("[data-push-scope]");
+    return (el && el.getAttribute("data-push-scope")) || "default";
+  }
+
+  function pendingSubKey(scopeId) {
+    return PENDING_PUSH_SUB_PREFIX + scopeId;
+  }
+
+  function pendingUnsubKey(scopeId) {
+    return PENDING_PUSH_UNSUB_PREFIX + scopeId;
+  }
+
+  function registeredKey(scopeId) {
+    return REGISTERED_PUSH_PREFIX + scopeId;
+  }
+
+  function readPushState(key) {
+    if (pushStateWriteFailed[key]) return pushStateMem[key] || "";
+    try {
+      return window.localStorage.getItem(key) || "";
+    } catch (_err) {
+      return pushStateMem[key] || "";
+    }
+  }
+
+  function writePushState(key, value) {
+    var next = value || "";
+    pushStateMem[key] = next;
+    try {
+      if (next) {
+        window.localStorage.setItem(key, next);
+      } else {
+        window.localStorage.removeItem(key);
+      }
+      pushStateWriteFailed[key] = false;
+    } catch (_err) {
+      pushStateWriteFailed[key] = true;
+    }
+  }
+
+  function syncPushSettingsUi(root) {
+    var scope = root || document;
+    var card = scope.matches && scope.matches("[data-push-card]")
+      ? scope
+      : scope.querySelector("[data-push-card]");
+    var quickBtns = document.querySelectorAll("[data-push-quick]");
+    if (!card && !quickBtns.length) return;
+    var configuredCard = card && card.getAttribute("data-push-configured") === "1" ? card : null;
+    if (!configuredCard && !quickBtns.length) return;
+
+    var iosNeedsInstall = isIosNonStandalone();
+    var supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    var hint = configuredCard && configuredCard.querySelector("[data-push-hint]");
+    var status = configuredCard && configuredCard.querySelector("[data-push-status]");
+    var enableBtn = configuredCard && configuredCard.querySelector("[data-push-enable]");
+    var testBtn = configuredCard && configuredCard.querySelector("[data-push-test]");
+    var disableBtn = configuredCard && configuredCard.querySelector("[data-push-disable]");
+    if (hint) hint.hidden = !iosNeedsInstall;
+    if (!supported) {
+      if (status) status.textContent = "Push notifications are unavailable in this browser context.";
+      if (enableBtn) enableBtn.hidden = true;
+      if (testBtn) testBtn.hidden = true;
+      if (disableBtn) disableBtn.hidden = true;
+      syncQuickPushButtons(null, false, iosNeedsInstall);
+      return;
+    }
+    navigator.serviceWorker.getRegistration("/").then(function (reg) {
+      if (!reg) return null;
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      var scopeId = getPushScopeId(configuredCard, quickBtns[0]);
+      var serverCount = getPushCount(configuredCard);
+      var pendingSub = readPushState(pendingSubKey(scopeId));
+      var pendingUnsub = readPushState(pendingUnsubKey(scopeId));
+      var registeredEp = readPushState(registeredKey(scopeId));
+      if (serverCount === 0 && registeredEp) {
+        writePushState(registeredKey(scopeId), "");
+        registeredEp = "";
+      }
+      var needsSubRetry = Boolean(sub && pendingSub && sub.endpoint === pendingSub);
+      var isRegisteredHere = Boolean(
+        sub && registeredEp && sub.endpoint === registeredEp && serverCount !== 0 && !needsSubRetry
+      );
+      if (configuredCard) {
+        if (sub && needsSubRetry) {
+          if (status) status.textContent = "Push registration incomplete; click Enable to retry.";
+          if (enableBtn) enableBtn.hidden = false;
+          if (testBtn) testBtn.hidden = true;
+          if (disableBtn) disableBtn.hidden = false;
+        } else if (isRegisteredHere) {
+          if (status) status.textContent = "Notifications enabled on this device.";
+          if (enableBtn) enableBtn.hidden = true;
+          if (testBtn) testBtn.hidden = false;
+          if (disableBtn) disableBtn.hidden = false;
+        } else if (sub) {
+          if (status) status.textContent = "Notifications are not enabled for this workspace on this device.";
+          if (enableBtn) enableBtn.hidden = false;
+          if (testBtn) testBtn.hidden = true;
+          if (disableBtn) disableBtn.hidden = !pendingUnsub;
+        } else if (pendingUnsub) {
+          if (status) status.textContent = "Device unsubscribed locally; click Disable to finish server removal.";
+          if (enableBtn) enableBtn.hidden = false;
+          if (testBtn) testBtn.hidden = true;
+          if (disableBtn) disableBtn.hidden = false;
+        } else {
+          if (status) status.textContent = Notification.permission === "denied"
+            ? "Notifications are blocked in browser settings."
+            : "Notifications are not enabled on this device.";
+          if (enableBtn) enableBtn.hidden = false;
+          if (testBtn) testBtn.hidden = true;
+          if (disableBtn) disableBtn.hidden = true;
+        }
+      }
+      syncQuickPushButtons(isRegisteredHere, true, iosNeedsInstall);
+    }).catch(function () {
+      // ignore service worker inspection failures
+    });
+  }
+
+  function bytesEqual(a, b) {
+    if (!a || !b || a.byteLength !== b.byteLength) return false;
+    var va = a instanceof Uint8Array ? a : new Uint8Array(a);
+    var vb = b instanceof Uint8Array ? b : new Uint8Array(b);
+    for (var i = 0; i < va.length; i++) {
+      if (va[i] !== vb[i]) return false;
+    }
+    return true;
+  }
+
+  function parseFetchError(res) {
+    var fallback = "Subscribe failed (" + res.status + ")";
+    var ct = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
+    return res.text().then(
+      function (text) {
+        if (!text) return fallback;
+        if (ct.indexOf("text/html") !== -1) {
+          var doc = new DOMParser().parseFromString(text, "text/html");
+          var bodyText = (doc.body && doc.body.textContent ? doc.body.textContent : "").trim();
+          return bodyText && bodyText.length < 200 ? bodyText : fallback;
+        }
+        if (ct.indexOf("application/json") !== -1) {
+          try {
+            var data = JSON.parse(text);
+            if (typeof data.detail === "string" && data.detail.trim()) return data.detail.trim();
+            if (typeof data.message === "string" && data.message.trim()) return data.message.trim();
+          } catch (_err) {
+            return fallback;
+          }
+          return fallback;
+        }
+        if (ct.indexOf("text/plain") !== -1) {
+          var trimmed = text.trim();
+          if (trimmed && trimmed.length < 200) return trimmed;
+        }
+        return fallback;
+      },
+      function () {
+        return fallback;
+      }
+    );
+  }
+
+  function subscribeWithKey(readyReg, keyBytes) {
+    return readyReg.pushManager.getSubscription().then(function (existing) {
+      var opts = { userVisibleOnly: true, applicationServerKey: keyBytes };
+      if (existing) {
+        var existingKey = existing.options && existing.options.applicationServerKey;
+        if (existingKey && !bytesEqual(existingKey, keyBytes)) {
+          return existing.unsubscribe().catch(function () {}).then(function () {
+            return readyReg.pushManager.subscribe(opts).then(function (nextSub) {
+              return { subscription: nextSub, created: true };
+            });
+          });
+        }
+        return { subscription: existing, created: false };
+      }
+      return readyReg.pushManager.subscribe(opts).then(function (nextSub) {
+        return { subscription: nextSub, created: true };
+      }).catch(function (err) {
+        if (err && err.name === "InvalidStateError") {
+          return readyReg.pushManager.getSubscription().then(function (stale) {
+            if (!stale) throw err;
+            return stale.unsubscribe().catch(function () {}).then(function () {
+              return readyReg.pushManager.subscribe(opts).then(function (nextSub) {
+                return { subscription: nextSub, created: true };
+              });
+            });
+          });
+        }
+        throw err;
+      });
+    });
+  }
+
+  function runPushEnable(button, vapidKey, card) {
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      showToast("Push notifications unavailable on this device", "warning");
+      return;
+    }
+    button.disabled = true;
+    var scopeId = getPushScopeId(card, button);
+    var createdSub = null;
+    var subscribedEndpoint = "";
+    // Request permission first to preserve iOS transient user activation
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") {
+        throw new Error("Notification permission denied");
+      }
+      if (!vapidKey) {
+        throw new Error("VAPID key is not configured");
+      }
+      var keyBytes = base64UrlToUint8Array(vapidKey);
+      return navigator.serviceWorker.register("/sw.js").then(function () {
+        return navigator.serviceWorker.ready;
+      }).then(function (readyReg) {
+        return subscribeWithKey(readyReg, keyBytes);
+      });
+    }).then(function (result) {
+      var subscription = result.subscription;
+      subscribedEndpoint = (subscription && subscription.endpoint) || "";
+      if (result.created) {
+        createdSub = subscription;
+        writePushState(pendingSubKey(scopeId), subscribedEndpoint);
+      }
+      return fetch("/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(subscription.toJSON())
+      });
+    }).then(function (res) {
+      if (!res.ok) {
+        return parseFetchError(res).then(function (msg) {
+          var httpErr = new Error(msg);
+          httpErr.httpRejected = true;
+          throw httpErr;
+        });
+      }
+      return res.json();
+    }).then(function (data) {
+      writePushState(pendingSubKey(scopeId), "");
+      writePushState(registeredKey(scopeId), subscribedEndpoint);
+      if (subscribedEndpoint && readPushState(pendingUnsubKey(scopeId)) === subscribedEndpoint) {
+        writePushState(pendingUnsubKey(scopeId), "");
+      }
+      invalidateAllCaches();
+      setPushCount(card, data.count);
+      showToast("Push notifications enabled", "success");
+      syncPushSettingsUi(document);
+    }).catch(function (err) {
+      var isHttpReject = Boolean(err && err.httpRejected);
+      if (!isHttpReject && subscribedEndpoint && readPushState(registeredKey(scopeId)) !== subscribedEndpoint) {
+        writePushState(pendingSubKey(scopeId), subscribedEndpoint);
+      }
+      var cleanup = createdSub && isHttpReject
+        ? createdSub.unsubscribe().then(function () {
+          writePushState(pendingSubKey(scopeId), "");
+        }, function () {})
+        : Promise.resolve();
+      return cleanup.then(function () {
+        showToast((err && err.message) || "Failed to enable notifications", "error");
+        syncPushSettingsUi(document);
+      });
+    }).finally(function () {
+      button.disabled = false;
+    });
+  }
+
+  function runPushDisable(button, card) {
+    button.disabled = true;
+    var scopeId = getPushScopeId(card, button);
+    var endpoint = "";
+    var browserUnsubscribed = false;
+    navigator.serviceWorker.getRegistration("/").then(function (reg) {
+      if (!reg) return null;
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      if (!sub) {
+        endpoint = readPushState(pendingUnsubKey(scopeId));
+        return null;
+      }
+      endpoint = sub.endpoint || "";
+      return sub.unsubscribe().then(function () {
+        browserUnsubscribed = true;
+        writePushState(registeredKey(scopeId), "");
+        writePushState(pendingSubKey(scopeId), "");
+        writePushState(pendingUnsubKey(scopeId), endpoint);
+      });
+    }).then(function () {
+      if (!endpoint) {
+        syncPushSettingsUi(document);
+        return null;
+      }
+      return fetch("/push/unsubscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ endpoint: endpoint })
+      }).then(function (res) {
+        if (!res.ok) throw new Error("Server removal failed - retry");
+        return res.json();
+      }).then(function (data) {
+        writePushState(registeredKey(scopeId), "");
+        writePushState(pendingSubKey(scopeId), "");
+        writePushState(pendingUnsubKey(scopeId), "");
+        invalidateAllCaches();
+        setPushCount(card, data.count);
+        showToast("Push notifications disabled", "success");
+        syncPushSettingsUi(document);
+      });
+    }).catch(function () {
+      showToast(
+        browserUnsubscribed || readPushState(pendingUnsubKey(scopeId))
+          ? "Device unsubscribed; server removal failed - retry"
+          : "Failed to disable notifications",
+        "error"
+      );
+      syncPushSettingsUi(document);
+    }).finally(function () {
+      button.disabled = false;
+    });
+  }
+
+  function handlePushEnable(button) {
+    var card = button.closest("[data-push-card]");
+    if (!card) return;
+    runPushEnable(button, card.getAttribute("data-vapid-public-key") || "", card);
+  }
+
+  function handlePushDisable(button) {
+    var card = button.closest("[data-push-card]");
+    if (!card) return;
+    runPushDisable(button, card);
+  }
+
+  function handlePushQuickToggle(button) {
+    if (isIosNonStandalone()) {
+      showToast(
+        "Open Ledger from your Home Screen (Share -> Add to Home Screen) to enable alerts",
+        "warning"
+      );
+      return;
+    }
+    var card = document.querySelector("[data-push-card]");
+    runPushEnable(button, button.getAttribute("data-vapid-public-key") || "", card);
+  }
+
+  function handlePushTest(button) {
+    button.disabled = true;
+    fetch("/push/test", {
+      method: "POST",
+      credentials: "same-origin"
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Test failed");
+      return res.json();
+    }).then(function (data) {
+      if (data.delivered) {
+        showToast("Test notification sent", "success");
+      } else {
+        showToast("No active device received the test notification", "warning");
+      }
+    }).catch(function () {
+      showToast("Failed to send test notification", "error");
+    }).finally(function () {
+      button.disabled = false;
+    });
+  }
+
   function init() {
     activateAsyncStylesheets();
     applyCollapseState();
+    syncPushSettingsUi(document);
     scheduleTabWarmup();
   }
 

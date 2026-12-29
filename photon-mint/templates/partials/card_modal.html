@@ -14,6 +14,10 @@
       <span class="field-label">Institution (optional)</span>
       <input class="input" type="text" name="institution" maxlength="60" value="{{ card.institution if card else '' }}">
     </label>
+    <label class="field">
+      <span class="field-label">Match hints (optional)</span>
+      <input class="input" type="text" name="match_hints" maxlength="200" placeholder="4321, Freedom, Kaspi" value="{{ card.match_hints if card else '' }}">
+    </label>
     <fieldset class="field">
       <legend class="field-label">Color</legend>
       <div class="swatch-row">

@@ -9,7 +9,7 @@
   <meta name="description" content="Personal multi-currency finance and recurring tracker">
   {% set page_title %}{% block title %}Ledger{% endblock %}{% endset %}
   <title>{{ page_title | trim }}</title>
-  <link rel="manifest" href="/manifest.json">
+  <link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -66,6 +66,12 @@
 
       {% if user is defined %}
       <div class="rail-foot">
+        {% if nav_vapid_public_key %}
+        <button type="button" class="rail-push" data-push-quick data-push-scope="{{ user.id }}" data-vapid-public-key="{{ nav_vapid_public_key }}" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span data-push-quick-label>Enable alerts</span>
+        </button>
+        {% endif %}
         <p class="rail-foot-label">Display currency</p>
         {% include "partials/nav_currency_pills.html" %}
         {% include "partials/rail_fx_meta.html" %}
@@ -84,8 +90,17 @@
         </svg>
         <span class="brand-word">Ledger</span>
       </a>
-      {% if user is defined and rail_currencies is defined %}
-      {% include "partials/mobile_currency_select.html" %}
+      {% if user is defined and (rail_currencies is defined or nav_vapid_public_key) %}
+      <div class="mobile-top-actions">
+        {% if nav_vapid_public_key %}
+        <button type="button" class="mobile-push" data-push-quick data-push-scope="{{ user.id }}" data-vapid-public-key="{{ nav_vapid_public_key }}" aria-label="Enable push notifications" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
+        {% endif %}
+        {% if rail_currencies is defined %}
+        {% include "partials/mobile_currency_select.html" %}
+        {% endif %}
+      </div>
       {% endif %}
     </header>
 

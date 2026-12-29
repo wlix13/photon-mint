@@ -185,6 +185,7 @@ async def create_card(
     request: Request,
     name: Annotated[str, Form()],
     institution: Annotated[str, Form()] = "",
+    match_hints: Annotated[str, Form()] = "",
     color_hex: Annotated[str, Form()] = "#2dd4bf",
     include_in_total: Annotated[str, Form()] = "",
     pocket_currency: Annotated[list[str] | None, Form()] = None,
@@ -204,6 +205,7 @@ async def create_card(
         parse_color(color_hex),
         include_in_total == CHECKBOX_ON,
         rows,
+        match_hints=parse_short_text(match_hints, "match_hints", 200),
     )
     invalidate_request_cache(request, "cards", "pocket_currencies")
     date_from, date_to = month_bounds_for_today(user)
@@ -254,6 +256,7 @@ async def update_card(
     card_id: str,
     name: Annotated[str, Form()],
     institution: Annotated[str, Form()] = "",
+    match_hints: Annotated[str, Form()] = "",
     color_hex: Annotated[str, Form()] = "#2dd4bf",
     include_in_total: Annotated[str, Form()] = "",
     sort_order: Annotated[int, Form()] = 0,
@@ -273,6 +276,7 @@ async def update_card(
         include_in_total == CHECKBOX_ON,
         sort_order,
         card.is_archived,
+        match_hints=parse_short_text(match_hints, "match_hints", 200),
     )
     invalidate_request_cache(request, "cards", "archived_cards", "pocket_currencies")
     cards = await cards_fragment(

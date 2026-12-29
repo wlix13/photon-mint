@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 from infra.d1_repo import D1Repository
 from infra.fx_table import FxRateTable
 from infra.repository import Repository
+from infra.webpush import parse_vapid_config
 from jinja2 import Environment as JinjaEnvironment
 from jinja2 import FileSystemLoader, select_autoescape
 
@@ -43,8 +44,8 @@ templates.env.globals["KIND_LABELS"] = {
 SWATCHES = ("#2dd4bf", "#6b8afd", "#a78bfa", "#d9a944", "#e5767e", "#64748b")
 templates.env.globals["SWATCHES"] = SWATCHES
 
-STYLES_VERSION = "5"
-APP_JS_VERSION = "3"
+STYLES_VERSION = "9"
+APP_JS_VERSION = "8"
 templates.env.globals["STYLES_VERSION"] = STYLES_VERSION
 templates.env.globals["APP_JS_VERSION"] = APP_JS_VERSION
 EARLY_HINTS_LINK = (
@@ -324,8 +325,23 @@ async def render_template(
 ) -> HTMLResponse:
     """Render template synchronously with private HTML cache headers."""
 
+    render_ctx = {**context, "request": request}
+    if not name.startswith("partials/") and "nav_vapid_public_key" not in render_ctx:
+        config = getattr(request.app.state, "config", None)
+        if config is None and "env" in request.scope:
+            config = Config.from_env(request.scope["env"])
+        vapid = (
+            parse_vapid_config(
+                config.vapid_public_key,
+                config.vapid_private_key,
+                config.vapid_subject,
+            )
+            if config is not None
+            else None
+        )
+        render_ctx["nav_vapid_public_key"] = vapid.public_key if vapid is not None else ""
     template = templates.env.get_template(name)
-    html = template.render({**context, "request": request})
+    html = template.render(render_ctx)
     headers = {
         "Cache-Control": "private, no-store",
         "Vary": "HX-Request, HX-Boosted",

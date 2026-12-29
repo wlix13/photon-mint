@@ -1,0 +1,50 @@
+<section id="settings-email" class="panel"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 id="email-receipts" class="panel-title">Email Receipts</h2>
+  {% if email_domain_configured and email_address %}
+  <div class="email-alias-row">
+    <input class="input mono" type="text" readonly value="{{ email_address }}" aria-label="Receipt email address" data-email-alias>
+    <button type="button" class="btn btn-small" data-copy-email>Copy</button>
+  </div>
+  <p class="fx-note mt-sm">Forward English or Russian receipts, invoices, PDFs, or screenshots to this address. Parsed entries land in Needs Attention for review.</p>
+  {% else %}
+  <p class="page-sub">Set <span class="mono">EMAIL_DOMAIN</span> and enable the Workers AI binding to activate email receipt intake.</p>
+  {% endif %}
+  <form hx-post="/settings/email-senders" hx-swap="none" hx-disabled-elt="find button[type=submit]" class="mt-md">
+    <div class="form-error-slot" data-error-slot></div>
+    <label class="field">
+      <span class="field-label">Allowed sender addresses (one per line, max 10)</span>
+      <textarea class="input textarea-compact" name="allowed_senders" rows="3" placeholder="receipts@example.com">{{ allowed_senders_text }}</textarea>
+    </label>
+    <p class="fx-note mt-sm">Your account email (<span class="mono">{{ user.email }}</span>) is always allowed.</p>
+    <button type="submit" class="btn btn-small mt-sm">Save Senders</button>
+  </form>
+  {% if recent_emails %}
+  <details class="collapsible mt-md" data-collapse-key="email-log">
+    <summary>Recent emails ({{ recent_emails | length }})</summary>
+    <div class="fx-table-wrap mt-sm">
+      <table class="fx-table email-log-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Subject</th>
+            <th>Status</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in recent_emails %}
+          <tr>
+            <td class="mono">{{ row.processed_at[:10] }}</td>
+            <td class="email-subject" title="{{ row.subject or '' }}">{{ row.subject or "(no subject)" }}</td>
+            <td>
+              <span class="badge {% if row.status == 'parsed' %}badge-ok{% elif row.status == 'ignored' %}badge-muted{% else %}badge-danger{% endif %}">{{ row.status | capitalize }}</span>
+            </td>
+            <td class="email-reason" title="{{ row.reason or '' }}">{{ row.reason or "" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
+</section>

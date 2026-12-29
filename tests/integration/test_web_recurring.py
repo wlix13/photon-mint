@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from datetime import date, timedelta
 
@@ -75,6 +76,243 @@ async def test_recurring_cross_currency_rejects_auto_confirm(
     )
     assert response.status_code == 422
     assert "Cross-currency items require Prompt mode" in response.text
+
+
+async def test_push_routes_and_email_senders(client: AsyncClient, app: FastAPI):
+    from config import Config
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from infra.webpush import b64u_encode
+    from web.routes_push import MAX_PUSH_SUBSCRIPTIONS
+
+    key_resp = await client.get("/push/vapid-public-key")
+    assert key_resp.status_code == 200
+    assert key_resp.json()["configured"] is False
+
+    unavail_test = await client.post("/push/test")
+    assert unavail_test.status_code == 200
+    assert unavail_test.json()["status"] == "unavailable"
+
+    bad_sub = await client.post(
+        "/push/subscribe",
+        json={
+            "endpoint": "https://evil.example.com/push",
+            "keys": {"p256dh": "x", "auth": "y"},
+        },
+    )
+    assert bad_sub.status_code == 422
+
+    valid_pub = b64u_encode(b"\x04" + b"\x11" * 64)
+    valid_auth = b64u_encode(b"\x22" * 16)
+    for i in range(MAX_PUSH_SUBSCRIPTIONS):
+        r = await client.post(
+            "/push/subscribe",
+            json={
+                "endpoint": f"https://fcm.googleapis.com/fcm/send/dev-{i}",
+                "keys": {"p256dh": valid_pub, "auth": valid_auth},
+            },
+        )
+        assert r.status_code == 200
+        assert r.json()["count"] == i + 1
+    upsert_at_cap = await client.post(
+        "/push/subscribe",
+        json={
+            "endpoint": "https://fcm.googleapis.com/fcm/send/dev-0",
+            "keys": {"p256dh": valid_pub, "auth": valid_auth},
+        },
+    )
+    assert upsert_at_cap.status_code == 200
+    assert upsert_at_cap.json()["count"] == MAX_PUSH_SUBSCRIPTIONS
+    over_cap = await client.post(
+        "/push/subscribe",
+        json={
+            "endpoint": "https://fcm.googleapis.com/fcm/send/dev-overflow",
+            "keys": {"p256dh": valid_pub, "auth": valid_auth},
+        },
+    )
+    assert over_cap.status_code == 422
+
+    other_user, other_ws = await app.state.repo.provision_user("other@local.test")
+    other_ep = "https://fcm.googleapis.com/fcm/send/other-user"
+    await app.state.repo.upsert_push_subscription(
+        other_ws.id, other_user.id, other_ep, valid_pub, valid_auth, "ua"
+    )
+    cross_unsub = await client.post("/push/unsubscribe", json={"endpoint": other_ep})
+    assert cross_unsub.status_code == 200
+    assert await app.state.repo.count_push_subscriptions(other_ws.id) == 1
+
+    own_unsub = await client.post(
+        "/push/unsubscribe",
+        json={"endpoint": "https://fcm.googleapis.com/fcm/send/dev-0"},
+    )
+    assert own_unsub.status_code == 200
+    assert own_unsub.json()["count"] == MAX_PUSH_SUBSCRIPTIONS - 1
+
+    assert (
+        await client.post("/settings/email-senders", data={"allowed_senders": "not-an-email"})
+    ).status_code == 422
+    too_many = "\n".join(f"s{i}@example.com" for i in range(11))
+    assert (
+        await client.post("/settings/email-senders", data={"allowed_senders": too_many})
+    ).status_code == 422
+
+    senders_resp = await client.post(
+        "/settings/email-senders",
+        data={"allowed_senders": "billing@hetzner.com\nreceipts@kaspi.kz"},
+    )
+    assert senders_resp.status_code == 200
+    assert "Allowed senders saved" in senders_resp.headers["hx-trigger"]
+
+    priv = ec.generate_private_key(ec.SECP256R1())
+    pub_b64 = b64u_encode(
+        priv.public_key().public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+    )
+    priv_b64 = b64u_encode(priv.private_numbers().private_value.to_bytes(32, "big"))
+    app.state.config = Config(
+        environment="local",
+        dev_user_email="dev@local.test",
+        email_domain="receipts.example.com",
+        vapid_public_key=pub_b64,
+        vapid_private_key=priv_b64,
+        vapid_subject="mailto:ops@example.com",
+    )
+    page = await client.get("/settings")
+    assert page.status_code == 200
+    assert "billing@hetzner.com" in page.text
+    pair = await app.state.repo.get_user_and_workspace_by_email("dev@local.test")
+    assert pair is not None
+    _dev_user, dev_ws = pair
+    inbox_token = dev_ws.inbox_token
+    alias_match = re.search(r'value="([^"]+)"[^>]*data-email-alias', page.text)
+    assert alias_match is not None
+    assert alias_match.group(1) == f"rcpt-{inbox_token}@receipts.example.com"
+    assert pub_b64 in page.text
+
+    clear_resp = await client.post("/settings/email-senders", data={"allowed_senders": ""})
+    assert clear_resp.status_code == 200
+    stored = app.state.repo.conn.execute(
+        "SELECT allowed_senders_json FROM workspaces WHERE id = ?",
+        (dev_ws.id,),
+    ).fetchone()["allowed_senders_json"]
+    assert stored == "[]"
+
+
+async def test_card_match_hints_notify_days_and_backup_export(
+    client: AsyncClient,
+    app: FastAPI,
+):
+    create_card_resp = await client.post(
+        "/cards",
+        data={
+            "name": "Kaspi Gold",
+            "institution": "Kaspi",
+            "match_hints": "4321, Kaspi",
+            "color_hex": "#38bdf8",
+            "include_in_total": "on",
+            "pocket_currency": ["KZT"],
+            "pocket_balance": ["10000.00"],
+        },
+    )
+    assert create_card_resp.status_code == 200
+    conn: sqlite3.Connection = app.state.repo.conn
+    card_row = conn.execute(
+        "SELECT id, match_hints FROM cards WHERE name = 'Kaspi Gold'"
+    ).fetchone()
+    assert card_row["match_hints"] == "4321, Kaspi"
+    pocket_id = conn.execute(
+        "SELECT id FROM pockets WHERE card_id = ?",
+        (card_row["id"],),
+    ).fetchone()["id"]
+
+    patch_card_resp = await client.patch(
+        f"/cards/{card_row['id']}",
+        data={
+            "name": "Kaspi Gold",
+            "institution": "Kaspi",
+            "match_hints": "9999, Kaspi",
+            "color_hex": "#38bdf8",
+            "include_in_total": "on",
+            "sort_order": "0",
+        },
+    )
+    assert patch_card_resp.status_code == 200
+    assert (
+        conn.execute("SELECT match_hints FROM cards WHERE id = ?", (card_row["id"],)).fetchone()[
+            "match_hints"
+        ]
+        == "9999, Kaspi"
+    )
+
+    rec_resp = await _create_item(
+        client,
+        pocket_id,
+        name="Hosting",
+        billing_currency="KZT",
+        notify_days_before="5",
+    )
+    assert rec_resp.status_code == 200
+    rec_row = conn.execute(
+        "SELECT id, notify_days_before FROM recurring_items WHERE name = 'Hosting'"
+    ).fetchone()
+    assert rec_row["notify_days_before"] == 5
+
+    rec_patch_base = {
+        "name": "Hosting",
+        "pocket_id": pocket_id,
+        "billing_amount": "10.00",
+        "billing_currency": "KZT",
+        "interval_count": "1",
+        "interval_unit": "month",
+        "next_due_date": (date.today() + timedelta(days=3)).isoformat(),
+        "auto_confirm": "",
+        "is_active": "on",
+    }
+    patch_rec_resp = await client.patch(
+        f"/recurring/{rec_row['id']}",
+        data=rec_patch_base | {"notify_days_before": "2"},
+    )
+    assert patch_rec_resp.status_code == 200
+    assert (
+        conn.execute(
+            "SELECT notify_days_before FROM recurring_items WHERE id = ?",
+            (rec_row["id"],),
+        ).fetchone()["notify_days_before"]
+        == 2
+    )
+
+    assert (
+        await _create_item(
+            client, pocket_id, name="Bad0", billing_currency="KZT", notify_days_before="0"
+        )
+    ).status_code == 422
+    assert (
+        await _create_item(
+            client, pocket_id, name="Bad91", billing_currency="KZT", notify_days_before="91"
+        )
+    ).status_code == 422
+
+    backup = await client.get("/export/backup.json")
+    assert backup.status_code == 200
+    payload = backup.json()
+    assert "push_subscriptions" not in payload
+    assert payload["cards"][0]["match_hints"] == "9999, Kaspi"
+    assert payload["recurring_items"][0]["notify_days_before"] == 2
+
+    clear_notify = await client.patch(
+        f"/recurring/{rec_row['id']}",
+        data=rec_patch_base | {"notify_days_before": ""},
+    )
+    assert clear_notify.status_code == 200
+    assert (
+        conn.execute(
+            "SELECT notify_days_before FROM recurring_items WHERE id = ?",
+            (rec_row["id"],),
+        ).fetchone()["notify_days_before"]
+        is None
+    )
 
 
 async def test_recurring_tag_filter(
@@ -653,11 +891,11 @@ async def test_inbox_confirm_updates_kind_and_clears_original_on_matching_pocket
     today_iso = date.today().isoformat()
     conn.execute(
         "INSERT INTO transactions"
-        " (id, workspace_id, created_by_user_id, pocket_id, kind, amount_minor, currency,"
-        "  original_amount_minor, original_currency, tx_date, note, status, source)"
-        " VALUES (?, ?, ?, ?, 'expense', 500000, 'KZT', 1000, 'USD', ?, 'Order',"
+        " (id, workspace_id, created_by_user_id, pocket_id, category_id, kind, amount_minor,"
+        "  currency, original_amount_minor, original_currency, tx_date, note, status, source)"
+        " VALUES (?, ?, ?, ?, ?, 'expense', 500000, 'KZT', 1000, 'USD', ?, 'Order',"
         "  'pending', 'email')",
-        (tx_match, ws_id, user_id, kzt_pocket, today_iso),
+        (tx_match, ws_id, user_id, kzt_pocket, cat_id, today_iso),
     )
     conn.execute(
         "INSERT INTO transactions"
@@ -675,8 +913,8 @@ async def test_inbox_confirm_updates_kind_and_clears_original_on_matching_pocket
             "pocket_id": usd_pocket,
             "tx_date": today_iso,
             "kind": "income",
-            "note": "Refund",
-            "category_id": cat_id,
+            "note": "",
+            "category_id": "",
         },
     )
     assert resp_match.status_code == 200
@@ -695,7 +933,7 @@ async def test_inbox_confirm_updates_kind_and_clears_original_on_matching_pocket
         row_match["category_id"],
         row_match["original_amount_minor"],
         row_match["original_currency"],
-    ) == ("confirmed", "income", "USD", 10_00, "Refund", cat_id, None, None)
+    ) == ("confirmed", "income", "USD", 10_00, "", None, None, None)
 
     resp_keep = await client.post(
         f"/inbox/{tx_keep}/confirm",
@@ -750,6 +988,57 @@ async def test_inbox_confirm_rejects_invalid_kind_422(
         (tx_id,),
     ).fetchone()
     assert row["status"] == "pending"
+
+
+async def test_inbox_preserves_and_clears_archived_category(
+    client: AsyncClient,
+    app: FastAPI,
+    provision_card: dict,
+):
+    usd_pocket = provision_card["pockets"]["USD"]
+    conn: sqlite3.Connection = app.state.repo.conn
+    pair = await app.state.repo.get_user_and_workspace_by_email("dev@local.test")
+    assert pair is not None
+    user, ws = pair
+    cat_id = "cat-archived-inbox"
+    conn.execute(
+        "INSERT INTO categories (id, workspace_id, name, kind, is_archived)"
+        " VALUES (?, ?, 'Legacy', 'expense', 1)",
+        (cat_id, ws.id),
+    )
+    today = date.today().isoformat()
+    for tx_id in ("pending-keep-arch", "pending-clear-arch"):
+        conn.execute(
+            "INSERT INTO transactions"
+            " (id, workspace_id, created_by_user_id, pocket_id, category_id, kind,"
+            "  amount_minor, currency, tx_date, note, status, source)"
+            " VALUES (?, ?, ?, ?, ?, 'expense', 500, 'USD', ?, 'Test', 'pending', 'email')",
+            (tx_id, ws.id, user.id, usd_pocket, cat_id, today),
+        )
+
+    page = await client.get("/")
+    assert page.status_code == 200
+    assert f'<option value="{cat_id}" selected>Legacy (archived)</option>' in page.text
+
+    keep_resp = await client.post(
+        "/inbox/pending-keep-arch/confirm",
+        data={"amount": "5.00", "pocket_id": usd_pocket, "tx_date": today, "category_id": cat_id},
+    )
+    assert keep_resp.status_code == 200
+    kept = conn.execute(
+        "SELECT status, category_id FROM transactions WHERE id = 'pending-keep-arch'"
+    ).fetchone()
+    assert (kept["status"], kept["category_id"]) == ("confirmed", cat_id)
+
+    clear_resp = await client.post(
+        "/inbox/pending-clear-arch/confirm",
+        data={"amount": "5.00", "pocket_id": usd_pocket, "tx_date": today, "category_id": ""},
+    )
+    assert clear_resp.status_code == 200
+    cleared = conn.execute(
+        "SELECT status, category_id FROM transactions WHERE id = 'pending-clear-arch'"
+    ).fetchone()
+    assert (cleared["status"], cleared["category_id"]) == ("confirmed", None)
 
 
 pytestmark = pytest.mark.integration
