@@ -15,7 +15,8 @@ def select_export_transactions(workspace_id: str) -> tuple[str, list]:
 
 def select_backup_cards(workspace_id: str) -> tuple[str, list]:
     sql = """
-    SELECT id, name, institution, color_hex, include_in_total, sort_order, is_archived
+    SELECT id, name, institution, color_hex, include_in_total, sort_order, is_archived,
+           match_hints
     FROM cards WHERE workspace_id = ? ORDER BY sort_order, name
     """
     return sql, [workspace_id]
@@ -48,7 +49,7 @@ def select_backup_recurring_items(workspace_id: str) -> tuple[str, list]:
     sql = """
     SELECT id, pocket_id, category_id, name, billing_amount_minor, billing_currency,
            interval_unit, interval_count, next_due_date, auto_confirm, is_active,
-           metadata_json
+           notify_days_before, metadata_json
     FROM recurring_items WHERE workspace_id = ? ORDER BY next_due_date
     """
     return sql, [workspace_id]

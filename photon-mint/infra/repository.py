@@ -15,6 +15,17 @@ class Repository(Protocol):
         email: str,
     ) -> tuple[User, Workspace] | None: ...
 
+    async def get_user_and_workspace_by_inbox_token(
+        self,
+        inbox_token: str,
+    ) -> tuple[User, Workspace] | None: ...
+
+    async def update_workspace_allowed_senders(
+        self,
+        workspace_id: str,
+        allowed_senders_json: str,
+    ) -> None: ...
+
     async def provision_user(self, email: str) -> tuple[User, Workspace]: ...
 
     async def get_pocket(
@@ -31,6 +42,7 @@ class Repository(Protocol):
         color_hex: str,
         include_in_total: bool,
         pockets: list[tuple[str, int]],
+        match_hints: str = "",
     ) -> Card: ...
 
     async def update_card(
@@ -43,6 +55,7 @@ class Repository(Protocol):
         include_in_total: bool,
         sort_order: int,
         is_archived: bool,
+        match_hints: str = "",
     ) -> None: ...
 
     async def archive_card(
@@ -282,6 +295,7 @@ class Repository(Protocol):
         auto_confirm: bool,
         metadata_json: str,
         tag_ids: list[str],
+        notify_days_before: int | None = None,
     ) -> str: ...
 
     async def update_recurring_item(
@@ -300,6 +314,7 @@ class Repository(Protocol):
         is_active: bool,
         metadata_json: str,
         tag_ids: list[str],
+        notify_days_before: int | None = None,
     ) -> None: ...
 
     async def delete_recurring_item(
@@ -401,5 +416,101 @@ class Repository(Protocol):
     async def cancel_recurring_pending(
         self,
         tx_id: str,
+        workspace_id: str,
+    ) -> None: ...
+
+    async def upcoming_recurring_for_notification(
+        self,
+        workspace_id: str,
+        workspace_today: str,
+    ) -> list[dict]: ...
+
+    async def mark_recurring_notified(
+        self,
+        item_id: str,
+        workspace_id: str,
+        due_date: str,
+    ) -> None: ...
+
+    async def get_processed_email(
+        self,
+        workspace_id: str,
+        message_id: str,
+    ) -> dict | None: ...
+
+    async def record_processed_email(
+        self,
+        workspace_id: str,
+        message_id: str,
+        sender: str,
+        subject: str,
+        status: str,
+        reason: str,
+        extracted_json: str = "{}",
+    ) -> bool: ...
+
+    async def record_parsed_receipt(
+        self,
+        workspace_id: str,
+        user_id: str,
+        pocket_id: str,
+        category_id: str | None,
+        kind: str,
+        amount_minor: int,
+        original_amount_minor: int | None,
+        original_currency: str | None,
+        tx_date: str,
+        note: str,
+        message_id: str,
+        sender: str,
+        subject: str,
+        reason: str,
+        extracted_json: str,
+    ) -> bool: ...
+
+    async def list_recent_processed_emails(
+        self,
+        workspace_id: str,
+        limit: int = 15,
+    ) -> list[dict]: ...
+
+    async def list_duplicate_candidates(
+        self,
+        workspace_id: str,
+        date_from: str,
+        date_to: str,
+    ) -> list[dict]: ...
+
+    async def upsert_push_subscription(
+        self,
+        workspace_id: str,
+        user_id: str,
+        endpoint: str,
+        p256dh: str,
+        auth: str,
+        user_agent: str,
+        max_subscriptions: int | None = None,
+    ) -> bool: ...
+
+    async def delete_push_subscription_by_endpoint(
+        self,
+        workspace_id: str,
+        user_id: str,
+        endpoint: str,
+    ) -> None: ...
+
+    async def delete_push_subscription_by_id(
+        self,
+        sub_id: str,
+        workspace_id: str,
+    ) -> None: ...
+
+    async def list_push_subscriptions(self, workspace_id: str) -> list[dict]: ...
+
+    async def count_push_subscriptions(self, workspace_id: str) -> int: ...
+
+    async def touch_push_subscription_last_used(
+        self,
+        sub_id: str,
         workspace_id: str,
     ) -> None: ...

@@ -1,21 +1,20 @@
 import sqlite3
 from datetime import date
-from pathlib import Path
 
 import pytest
 from domain.errors import InsufficientBalance, NotFound
 from domain.models import DomainValidationError
 from infra.sqlite_repo import SqliteRepository
 
-MIGRATION = Path(__file__).parent.parent.parent / "migrations" / "0001_init.sql"
+from .db_helpers import apply_migrations
+
 TODAY = date.today().isoformat()
 
 
 @pytest.fixture
 def conn():
     conn = sqlite3.connect(":memory:")
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(MIGRATION.read_text())
+    apply_migrations(conn)
     return conn
 
 

@@ -1,5 +1,4 @@
 import sqlite3
-from pathlib import Path
 
 import pytest
 from app import create_app
@@ -8,14 +7,13 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from infra.sqlite_repo import SqliteRepository
 
-MIGRATION = Path(__file__).parent.parent.parent / "migrations" / "0001_init.sql"
+from .db_helpers import apply_migrations
 
 
 @pytest.fixture
 def app() -> FastAPI:
     conn = sqlite3.connect(":memory:")
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(MIGRATION.read_text())
+    apply_migrations(conn)
     application = create_app()
     application.state.repo = SqliteRepository(conn)
     application.state.config = Config(

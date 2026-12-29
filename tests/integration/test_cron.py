@@ -1,16 +1,14 @@
 import sqlite3
 from datetime import date
-from pathlib import Path
 
 import pytest
 from domain.recurring import advance_due_date
 from infra.cron import process_recurring_due
 from infra.sqlite_repo import SqliteRepository
 
+from .db_helpers import apply_migrations
+
 pytestmark = pytest.mark.integration
-
-
-MIGRATION = Path(__file__).parent.parent.parent / "migrations" / "0001_init.sql"
 
 
 async def _world(repo: SqliteRepository):
@@ -39,8 +37,7 @@ def _due_date(conn):
 def cron_repo():
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(MIGRATION.read_text())
+    apply_migrations(conn)
     return SqliteRepository(conn)
 
 

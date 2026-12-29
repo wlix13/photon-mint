@@ -4,7 +4,8 @@ RECURRING_BASE = """
     SELECT r.id, r.workspace_id, r.pocket_id, r.category_id, r.name,
            r.billing_amount_minor, r.billing_currency, r.interval_unit,
            r.interval_count, r.next_due_date, r.auto_confirm, r.is_active,
-           r.metadata_json, p.currency AS pocket_currency, c.name AS card_name
+           r.notify_days_before, r.metadata_json,
+           p.currency AS pocket_currency, c.name AS card_name
     FROM recurring_items r
     JOIN pockets p ON p.id = r.pocket_id
     JOIN cards c ON c.id = p.card_id
@@ -37,13 +38,14 @@ def insert_recurring_item(
     next_due_date: str,
     auto_confirm: bool,
     metadata_json: str,
+    notify_days_before: int | None = None,
 ) -> tuple[str, list]:
     sql = """
     INSERT INTO recurring_items (
         id, workspace_id, pocket_id, category_id, name, billing_amount_minor,
         billing_currency, interval_unit, interval_count, next_due_date,
-        auto_confirm, is_active, metadata_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+        auto_confirm, is_active, notify_days_before, metadata_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     """
     return sql, [
         item_id,
@@ -57,6 +59,7 @@ def insert_recurring_item(
         interval_count,
         next_due_date,
         int(auto_confirm),
+        notify_days_before,
         metadata_json,
     ]
 
@@ -75,12 +78,14 @@ def update_recurring_item(
     auto_confirm: bool,
     is_active: bool,
     metadata_json: str,
+    notify_days_before: int | None = None,
 ) -> tuple[str, list]:
     sql = """
     UPDATE recurring_items
     SET pocket_id = ?, category_id = ?, name = ?, billing_amount_minor = ?,
         billing_currency = ?, interval_unit = ?, interval_count = ?,
-        next_due_date = ?, auto_confirm = ?, is_active = ?, metadata_json = ?
+        next_due_date = ?, auto_confirm = ?, is_active = ?,
+        notify_days_before = ?, metadata_json = ?
     WHERE id = ? AND workspace_id = ?
     """
     return sql, [
@@ -94,6 +99,7 @@ def update_recurring_item(
         next_due_date,
         int(auto_confirm),
         int(is_active),
+        notify_days_before,
         metadata_json,
         item_id,
         workspace_id,
@@ -207,6 +213,36 @@ def select_due_recurring_items(workspace_id: str, workspace_today: str) -> tuple
     """
     )
     return sql, [workspace_id, workspace_today]
+
+
+def select_upcoming_recurring_for_notification(
+    workspace_id: str,
+    workspace_today: str,
+) -> tuple[str, list]:
+    sql = (
+        RECURRING_BASE
+        + """
+    WHERE r.workspace_id = ? AND r.is_active = 1 AND r.notify_days_before IS NOT NULL
+      AND p.is_archived = 0 AND c.is_archived = 0
+      AND r.next_due_date > ?
+      AND r.next_due_date <= date(?, '+' || r.notify_days_before || ' days')
+      AND (r.last_notified_due_date IS NULL OR r.last_notified_due_date != r.next_due_date)
+    ORDER BY r.next_due_date, r.id
+    """
+    )
+    return sql, [workspace_id, workspace_today, workspace_today]
+
+
+def update_recurring_last_notified(
+    item_id: str,
+    workspace_id: str,
+    due_date: str,
+) -> tuple[str, list]:
+    sql = """
+    UPDATE recurring_items SET last_notified_due_date = ?
+    WHERE id = ? AND workspace_id = ?
+    """
+    return sql, [due_date, item_id, workspace_id]
 
 
 def update_recurring_due(
