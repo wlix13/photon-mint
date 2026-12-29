@@ -339,3 +339,77 @@ async def test_prompt_occurrence_does_not_advance_when_insert_returns_zero():
         stats,
     )
     assert stats["pending_created"] == 0
+
+
+async def test_cron_sends_consolidated_pending_and_upcoming_reminders(cron_repo: SqliteRepository):
+    from datetime import timedelta
+
+    from infra.notifier import NotificationEvent
+
+    class RecordingNotifier:
+        def __init__(self):
+            self.events: list[tuple[str, NotificationEvent]] = []
+
+        async def notify(self, workspace_id: str, event: NotificationEvent) -> bool:
+            self.events.append((workspace_id, event))
+            return True
+
+    _user, ws, card = await _world(cron_repo)
+    pocket = card.pockets[0]
+    today = date.today()
+    await cron_repo.create_recurring_item(
+        ws.id,
+        pocket.id,
+        None,
+        "Bill A",
+        10_00,
+        "USD",
+        "month",
+        1,
+        today.isoformat(),
+        False,
+        "{}",
+        [],
+    )
+    await cron_repo.create_recurring_item(
+        ws.id,
+        pocket.id,
+        None,
+        "Bill B",
+        15_00,
+        "USD",
+        "month",
+        1,
+        today.isoformat(),
+        False,
+        "{}",
+        [],
+    )
+    soon = (today + timedelta(days=2)).isoformat()
+    await cron_repo.create_recurring_item(
+        ws.id,
+        pocket.id,
+        None,
+        "Domain Renewal",
+        12_00,
+        "USD",
+        "year",
+        1,
+        soon,
+        False,
+        "{}",
+        [],
+        notify_days_before=3,
+    )
+    notifier = RecordingNotifier()
+    stats = await process_recurring_due(cron_repo, fetch_text=None, notifier=notifier)
+    assert stats["pending_created"] == 2
+    assert stats["pending_notified"] == 1
+    assert stats["notified"] == 1
+    kinds = [e.kind for _, e in notifier.events]
+    assert kinds == ["recurring_pending", "recurring_upcoming"]
+
+    notifier2 = RecordingNotifier()
+    stats2 = await process_recurring_due(cron_repo, fetch_text=None, notifier=notifier2)
+    assert stats2["notified"] == 0
+    assert notifier2.events == []

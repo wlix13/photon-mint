@@ -4,11 +4,13 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from domain.currency import convert_minor
+from domain.models import format_minor
 from domain.recurring import MAX_CRON_ITERATIONS, advance_due_date
 
 from infra import statements as stmt
 from infra.fx_providers import AllRatesTodayProvider, FxProviderError, NbkXmlProvider
 from infra.fx_table import FxRateTable
+from infra.notifier import NotificationEvent
 
 FX_FETCH_TIMEOUT_S = 10
 FX_BODY_MAX_CHARS = 1_000_000
@@ -301,8 +303,12 @@ async def prefetch_missing_rates(
     return inserted
 
 
-async def process_recurring_due(repo, fetch_text=None) -> dict:
-    """Process due recurring items per workspace owner timezone."""
+async def process_recurring_due(
+    repo,
+    fetch_text=None,
+    notifier=None,
+) -> dict:
+    """Process due recurring items and advance reminders per workspace timezone."""
 
     stats = {
         "items": 0,
@@ -310,6 +316,8 @@ async def process_recurring_due(repo, fetch_text=None) -> dict:
         "pending_created": 0,
         "replayed": 0,
         "degraded": 0,
+        "pending_notified": 0,
+        "notified": 0,
     }
     table: FxRateTable | None = None
     workspaces = await repo.workspaces_with_timezones()
@@ -326,45 +334,114 @@ async def process_recurring_due(repo, fetch_text=None) -> dict:
                 )
                 continue
             ws_today = datetime.now(tz).date()
+            ws_before = stats["pending_created"] + stats["degraded"]
             items = (
                 await repo.due_recurring_items(
                     workspace["id"],
                     ws_today.isoformat(),
                 )
             )[:DUE_ITEMS_PER_WORKSPACE_CAP]
-            if not items:
-                continue
-            due_dates = sorted(
-                {
-                    row["next_due_date"]
-                    for row in items
-                    if not row["auto_confirm"]
-                    and row["billing_amount_minor"] > 0
-                    and row["billing_currency"] != row["pocket_currency"]
-                }
-            )[:5]
-            fetched = False
-            if due_dates:
-                fetched = await prefetch_missing_rates(
-                    repo,
-                    [date.fromisoformat(d) for d in due_dates],
-                    fetch_text,
-                )
-            if table is None or fetched:
-                table = FxRateTable(await repo.all_fx_rates())
-            for row in items:
-                stats["items"] += 1
-                try:
-                    await _process_item(
+            if items:
+                due_dates = sorted(
+                    {
+                        row["next_due_date"]
+                        for row in items
+                        if not row["auto_confirm"]
+                        and row["billing_amount_minor"] > 0
+                        and row["billing_currency"] != row["pocket_currency"]
+                    }
+                )[:5]
+                fetched = False
+                if due_dates:
+                    fetched = await prefetch_missing_rates(
                         repo,
-                        table,
-                        row,
-                        ws_today,
-                        stats,
+                        [date.fromisoformat(d) for d in due_dates],
+                        fetch_text,
+                    )
+                if table is None or fetched:
+                    table = FxRateTable(await repo.all_fx_rates())
+                for row in items:
+                    stats["items"] += 1
+                    try:
+                        await _process_item(
+                            repo,
+                            table,
+                            row,
+                            ws_today,
+                            stats,
+                        )
+                    except Exception as e:
+                        name = str(row["name"]).replace("\n", " ").replace("\r", " ")
+                        _log_json("cron_recurring_error", item=name, error=str(e))
+            ws_new_pending = (stats["pending_created"] + stats["degraded"]) - ws_before
+            if ws_new_pending > 0 and notifier is not None:
+                try:
+                    noun = "item" if ws_new_pending == 1 else "items"
+                    delivered = await notifier.notify(
+                        workspace["id"],
+                        NotificationEvent(
+                            kind="recurring_pending",
+                            title="Recurring items need attention",
+                            body=f"{ws_new_pending} recurring {noun} added to Needs Attention.",
+                            url="/",
+                            tag="recurring-pending",
+                        ),
+                    )
+                    if delivered:
+                        stats["pending_notified"] += 1
+                except Exception as e:
+                    _log_json(
+                        "cron_notify_error",
+                        workspace_id=workspace["id"],
+                        kind="recurring_pending",
+                        error=str(e),
+                    )
+            if notifier is not None:
+                try:
+                    upcoming = await repo.upcoming_recurring_for_notification(
+                        workspace["id"],
+                        ws_today.isoformat(),
                     )
                 except Exception as e:
-                    name = str(row["name"]).replace("\n", " ").replace("\r", " ")
-                    _log_json("cron_recurring_error", item=name, error=str(e))
+                    _log_json(
+                        "cron_upcoming_query_error",
+                        workspace_id=workspace["id"],
+                        error=str(e),
+                    )
+                    upcoming = []
+                for row in upcoming:
+                    try:
+                        amt_text = (
+                            f"{format_minor(row['billing_amount_minor'], row['billing_currency'])}"
+                            f" {row['billing_currency']}"
+                            if row["billing_amount_minor"] > 0
+                            else "Variable amount"
+                        )
+                        delivered = await notifier.notify(
+                            workspace["id"],
+                            NotificationEvent(
+                                kind="recurring_upcoming",
+                                title=f"Upcoming: {row['name']}",
+                                body=f"{amt_text} due on {row['next_due_date']}.",
+                                url="/recurring",
+                                tag=f"recurring-{row['id']}-{row['next_due_date']}",
+                            ),
+                        )
+                        if delivered:
+                            await repo.mark_recurring_notified(
+                                row["id"],
+                                workspace["id"],
+                                row["next_due_date"],
+                            )
+                            stats["notified"] += 1
+                    except Exception as e:
+                        _log_json(
+                            "cron_notify_error",
+                            workspace_id=workspace["id"],
+                            kind="recurring_upcoming",
+                            item_id=row["id"],
+                            error=str(e),
+                        )
         except Exception as e:
             _log_json(
                 "cron_workspace_error",
