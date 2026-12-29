@@ -17,33 +17,33 @@ labels:
   # --- by changed paths ---
   - label: "docs"
     files:
-      - "^README\.md$"
+      - '^README\.md$'
   - label: "ci-cd"
     files:
-      - "^\.github/"
+      - '^\.github/'
   - label: "tests"
     files:
-      - "^tests/"
+      - '^tests/'
   - label: "dependencies"
     files:
-      - "^uv\.lock$"
-      - "^pylock\.toml$"
+      - '^uv\.lock$'
+      - '^pylock\.toml$'
   - label: "domain"
     files:
-      - "^photon-mint/domain/"
+      - '^photon-mint/domain/'
   - label: "infra"
     files:
-      - "^photon-mint/infra/"
-      - "^migrations/"
+      - '^photon-mint/infra/'
+      - '^migrations/'
   - label: "web"
     files:
-      - "^photon-mint/web/"
-      - "^photon-mint/templates/"
-      - "^photon-mint/app\.py$"
-      - "^photon-mint/entry\.py$"
+      - '^photon-mint/web/'
+      - '^photon-mint/templates/'
+      - '^photon-mint/app\.py$'
+      - '^photon-mint/entry\.py$'
   - label: "scaffold"
     files:
-      - "^pyproject\.toml$"
-      - "^scripts/"
-      - "^wrangler\.example\.jsonc$"
-      - "^public/"
+      - '^pyproject\.toml$'
+      - '^scripts/'
+      - '^wrangler\.example\.jsonc$'
+      - '^public/'
