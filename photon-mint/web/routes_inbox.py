@@ -153,6 +153,7 @@ async def inbox_confirm(
         kind=resolved_kind,
     )
     if not confirmed:
+        await _require_pending(repo, tx_id, workspace.id)
         if resolved_kind == TxKind.EXPENSE:
             raise InsufficientBalance(pocket.card_name, pocket.currency, pocket.balance_minor)
         raise NotFound("Pending transaction")

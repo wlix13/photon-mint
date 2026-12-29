@@ -61,7 +61,11 @@ class Default(WorkerEntrypoint):
         except Exception as exc:
             print(json.dumps({"event": "cron_fx_error", "error": str(exc)}))
             fx_count = 0
-        recurring_stats = await process_recurring_due(repo, fetch_text)
+        try:
+            recurring_stats = await process_recurring_due(repo, fetch_text)
+        except Exception as exc:
+            print(json.dumps({"event": "cron_recurring_fatal", "error": str(exc)}))
+            raise
         print(
             json.dumps(
                 {

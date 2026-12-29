@@ -315,53 +315,60 @@ async def process_recurring_due(repo, fetch_text=None) -> dict:
     workspaces = await repo.workspaces_with_timezones()
     for workspace in workspaces:
         try:
-            tz = ZoneInfo(workspace["timezone"])
+            try:
+                tz = ZoneInfo(workspace["timezone"])
+            except Exception as e:
+                _log_json(
+                    "cron_workspace_tz_error",
+                    workspace_id=workspace["id"],
+                    timezone=workspace["timezone"],
+                    error=str(e),
+                )
+                continue
+            ws_today = datetime.now(tz).date()
+            items = (
+                await repo.due_recurring_items(
+                    workspace["id"],
+                    ws_today.isoformat(),
+                )
+            )[:DUE_ITEMS_PER_WORKSPACE_CAP]
+            if not items:
+                continue
+            due_dates = sorted(
+                {
+                    row["next_due_date"]
+                    for row in items
+                    if not row["auto_confirm"]
+                    and row["billing_amount_minor"] > 0
+                    and row["billing_currency"] != row["pocket_currency"]
+                }
+            )[:5]
+            fetched = False
+            if due_dates:
+                fetched = await prefetch_missing_rates(
+                    repo,
+                    [date.fromisoformat(d) for d in due_dates],
+                    fetch_text,
+                )
+            if table is None or fetched:
+                table = FxRateTable(await repo.all_fx_rates())
+            for row in items:
+                stats["items"] += 1
+                try:
+                    await _process_item(
+                        repo,
+                        table,
+                        row,
+                        ws_today,
+                        stats,
+                    )
+                except Exception as e:
+                    name = str(row["name"]).replace("\n", " ").replace("\r", " ")
+                    _log_json("cron_recurring_error", item=name, error=str(e))
         except Exception as e:
             _log_json(
-                "cron_workspace_tz_error",
+                "cron_workspace_error",
                 workspace_id=workspace["id"],
-                timezone=workspace["timezone"],
                 error=str(e),
             )
-            continue
-        ws_today = datetime.now(tz).date()
-        items = (
-            await repo.due_recurring_items(
-                workspace["id"],
-                ws_today.isoformat(),
-            )
-        )[:DUE_ITEMS_PER_WORKSPACE_CAP]
-        if not items:
-            continue
-        due_dates = sorted(
-            {
-                row["next_due_date"]
-                for row in items
-                if not row["auto_confirm"]
-                and row["billing_amount_minor"] > 0
-                and row["billing_currency"] != row["pocket_currency"]
-            }
-        )[:5]
-        fetched = False
-        if due_dates:
-            fetched = await prefetch_missing_rates(
-                repo,
-                [date.fromisoformat(d) for d in due_dates],
-                fetch_text,
-            )
-        if table is None or fetched:
-            table = FxRateTable(await repo.all_fx_rates())
-        for row in items:
-            stats["items"] += 1
-            try:
-                await _process_item(
-                    repo,
-                    table,
-                    row,
-                    ws_today,
-                    stats,
-                )
-            except Exception as e:
-                name = str(row["name"]).replace("\n", " ").replace("\r", " ")
-                _log_json("cron_recurring_error", item=name, error=str(e))
     return stats
