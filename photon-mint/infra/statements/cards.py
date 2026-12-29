@@ -1,8 +1,10 @@
 from .shared import effects_sum
 
 INSERT_CARD = """
-    INSERT INTO cards (id, workspace_id, name, institution, color_hex, include_in_total)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO cards (
+        id, workspace_id, name, institution, color_hex, include_in_total, match_hints
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
 """
 
 INSERT_POCKET = """
@@ -13,12 +15,12 @@ INSERT_POCKET = """
 UPDATE_CARD = """
     UPDATE cards
     SET name = ?, institution = ?, color_hex = ?, include_in_total = ?,
-        sort_order = ?, is_archived = ?
+        sort_order = ?, is_archived = ?, match_hints = ?
     WHERE id = ? AND workspace_id = ?
 """
 
 SELECT_CARD = """
-    SELECT id, name, institution, color_hex, include_in_total, sort_order, is_archived
+    SELECT id, name, institution, color_hex, include_in_total, sort_order, is_archived, match_hints
     FROM cards
     WHERE id = ? AND workspace_id = ?
 """
@@ -31,6 +33,7 @@ def insert_card(
     institution: str,
     color_hex: str,
     include_in_total: bool,
+    match_hints: str = "",
 ) -> tuple[str, list]:
     return INSERT_CARD, [
         card_id,
@@ -39,6 +42,7 @@ def insert_card(
         institution,
         color_hex,
         int(include_in_total),
+        match_hints,
     ]
 
 
@@ -55,6 +59,7 @@ def update_card(
     include_in_total: bool,
     sort_order: int,
     is_archived: bool,
+    match_hints: str = "",
 ) -> tuple[str, list]:
     return UPDATE_CARD, [
         name,
@@ -63,6 +68,7 @@ def update_card(
         int(include_in_total),
         sort_order,
         int(is_archived),
+        match_hints,
         card_id,
         workspace_id,
     ]
@@ -72,7 +78,7 @@ POCKET_BASE = f"""
     SELECT p.id, p.card_id, p.currency, p.opening_balance_minor, p.is_archived,
            c.name AS card_name, c.institution AS card_institution,
            c.color_hex, c.include_in_total, c.sort_order,
-           c.is_archived AS card_is_archived, c.workspace_id,
+           c.is_archived AS card_is_archived, c.workspace_id, c.match_hints,
            p.opening_balance_minor + {effects_sum("p.id")} AS balance_minor
     FROM pockets p
     JOIN cards c ON c.id = p.card_id
@@ -82,7 +88,7 @@ CARD_BASE = f"""
     SELECT p.id, c.id AS card_id, p.currency, p.opening_balance_minor, p.is_archived,
            c.name AS card_name, c.institution AS card_institution,
            c.color_hex, c.include_in_total, c.sort_order,
-           c.is_archived AS card_is_archived, c.workspace_id,
+           c.is_archived AS card_is_archived, c.workspace_id, c.match_hints,
            p.opening_balance_minor + {effects_sum("p.id")} AS balance_minor
     FROM cards c
     LEFT JOIN pockets p ON p.card_id = c.id
@@ -109,7 +115,7 @@ def select_archived_cards(workspace_id: str) -> tuple[str, list]:
     SELECT p.id, c.id AS card_id, p.currency, p.opening_balance_minor, p.is_archived,
            c.name AS card_name, c.institution AS card_institution,
            c.color_hex, c.include_in_total, c.sort_order,
-           c.is_archived AS card_is_archived, c.workspace_id,
+           c.is_archived AS card_is_archived, c.workspace_id, c.match_hints,
            p.opening_balance_minor AS balance_minor
     FROM cards c
     LEFT JOIN pockets p ON p.card_id = c.id

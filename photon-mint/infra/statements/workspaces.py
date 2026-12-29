@@ -7,7 +7,7 @@ SELECT_USER_BY_EMAIL = """
 """
 
 SELECT_WORKSPACE_BY_OWNER = """
-    SELECT id, name, owner_user_id, inbox_token
+    SELECT id, name, owner_user_id, inbox_token, allowed_senders_json
     FROM workspaces
     WHERE owner_user_id = ?
 """
@@ -15,10 +15,19 @@ SELECT_WORKSPACE_BY_OWNER = """
 SELECT_USER_AND_WORKSPACE_BY_EMAIL = """
     SELECT u.id AS user_id, u.email, u.display_currency, u.timezone,
            w.id AS workspace_id, w.name AS workspace_name,
-           w.owner_user_id, w.inbox_token
+           w.owner_user_id, w.inbox_token, w.allowed_senders_json
     FROM users u
     JOIN workspaces w ON w.owner_user_id = u.id
     WHERE u.email = ?
+"""
+
+SELECT_USER_AND_WORKSPACE_BY_INBOX_TOKEN = """
+    SELECT u.id AS user_id, u.email, u.display_currency, u.timezone,
+           w.id AS workspace_id, w.name AS workspace_name,
+           w.owner_user_id, w.inbox_token, w.allowed_senders_json
+    FROM workspaces w
+    JOIN users u ON u.id = w.owner_user_id
+    WHERE LOWER(w.inbox_token) = LOWER(?)
 """
 
 INSERT_USER = """
@@ -133,7 +142,19 @@ def insert_recurring_tag(
 
 def select_workspaces_with_timezones() -> tuple[str, list]:
     sql = """
-    SELECT w.id, u.timezone FROM workspaces w
+    SELECT w.id, u.id AS owner_user_id, u.timezone FROM workspaces w
     JOIN users u ON u.id = w.owner_user_id
     """
     return sql, []
+
+
+def select_workspace_and_owner_by_inbox_token(inbox_token: str) -> tuple[str, list]:
+    return SELECT_USER_AND_WORKSPACE_BY_INBOX_TOKEN, [inbox_token]
+
+
+def update_workspace_allowed_senders(
+    workspace_id: str,
+    allowed_senders_json: str,
+) -> tuple[str, list]:
+    sql = "UPDATE workspaces SET allowed_senders_json = ? WHERE id = ?"
+    return sql, [allowed_senders_json, workspace_id]

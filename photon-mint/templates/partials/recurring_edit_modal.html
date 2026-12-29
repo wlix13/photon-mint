@@ -88,6 +88,10 @@
       <input type="checkbox" name="auto_confirm"{% if item and item.auto_confirm %} checked{% endif %}>
       <span>Auto-confirm (unavailable for variable or cross-currency items)</span>
     </label>
+    <label class="field">
+      <span class="field-label">Notify days before (optional)</span>
+      <input class="input" type="number" name="notify_days_before" min="1" max="90" inputmode="numeric" placeholder="Off" value="{{ item.notify_days_before if item and item.notify_days_before is not none else '' }}">
+    </label>
     {% if mode == "edit" %}
     <label class="check-field">
       <input type="checkbox" name="is_active"{% if item.is_active %} checked{% endif %}>

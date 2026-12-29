@@ -52,6 +52,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   background: var(--bg-rail);
 }
@@ -2165,6 +2169,11 @@ body.has-modal {
     text-align: right;
   }
 
+  table.email-log-table th:last-child,
+  table.email-log-table td:last-child {
+    text-align: left;
+  }
+
   .fx-mobile-sub {
     display: block;
     font-size: 11px;
@@ -2438,6 +2447,117 @@ body.has-modal {
   .bottomnav-item {
     font-size: 11px;
   }
+}
+
+.email-alias-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.email-alias-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.textarea-compact {
+  resize: vertical;
+  min-height: 70px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.inbox-note-input {
+  min-width: 140px;
+}
+
+.email-subject,
+.email-reason {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge-ok {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.badge-muted {
+  color: var(--text-3);
+}
+
+.badge-danger {
+  color: var(--spent);
+  background: var(--spent-soft);
+  border-color: var(--spent-border);
+}
+
+.rail-push {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.rail-push:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.rail-push:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rail-push svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.mobile-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-push {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.mobile-push:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mobile-push svg {
+  width: 16px;
+  height: 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {

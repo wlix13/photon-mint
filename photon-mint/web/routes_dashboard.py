@@ -19,6 +19,7 @@ from web.deps import (
     render_template,
     require_user,
 )
+from web.routes_inbox import build_inbox_context
 
 router = APIRouter()
 
@@ -65,6 +66,14 @@ async def dashboard(
     )
 
     pending = snap["pending"]
+    inbox_ctx = await build_inbox_context(
+        request,
+        repo,
+        workspace,
+        pending=pending,
+        categories=snap["categories"],
+        cards=cards,
+    )
     merged = merge_transfer_rows(snap["recent"])
     converted = await convert_tx_rows(merged, user.display_currency, table)
 
@@ -82,6 +91,9 @@ async def dashboard(
             "recent": merged,
             "converted": converted,
             "pending": pending,
+            "categories": inbox_ctx["categories"],
+            "archived_categories_by_id": inbox_ctx["archived_categories_by_id"],
+            "possible_duplicates": inbox_ctx["possible_duplicates"],
             "month_label": hero["month_label"],
             **(await rail_context(repo, user, workspace, cards, fx_meta=snap["fx_meta"])),
         },

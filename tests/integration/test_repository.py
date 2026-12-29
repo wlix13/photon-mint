@@ -1,7 +1,6 @@
 import itertools
 import sqlite3
 from datetime import date
-from pathlib import Path
 
 import pytest
 from domain.errors import DuplicateCurrency, NotFound, PocketInUse
@@ -9,7 +8,8 @@ from domain.models import DomainValidationError
 from infra.d1_repo import D1Repository
 from infra.sqlite_repo import SqliteRepository
 
-MIGRATION = Path(__file__).parent.parent.parent / "migrations" / "0001_init.sql"
+from .db_helpers import apply_migrations
+
 TODAY = date.today().isoformat()
 
 
@@ -84,8 +84,7 @@ class FakeD1:
 
 def fresh_conn():
     conn = sqlite3.connect(":memory:")
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(MIGRATION.read_text())
+    apply_migrations(conn)
     return conn
 
 
@@ -455,8 +454,7 @@ async def test_golden_sequence_create_transfer():
 
 
 async def test_cross_workspace_update_recurring_preserves_foreign_tags():
-    conn = sqlite3.connect(":memory:")
-    conn.executescript(MIGRATION.read_text())
+    conn = fresh_conn()
     repo = SqliteRepository(conn)
     _u1, ws1 = await repo.provision_user("a@local.test")
     _u2, ws2 = await repo.provision_user("b@local.test")

@@ -8,6 +8,7 @@ from web.routes_catalog import router as catalog_router
 from web.routes_dashboard import router as dashboard_router
 from web.routes_exports import router as exports_router
 from web.routes_inbox import router as inbox_router
+from web.routes_push import router as push_router
 from web.routes_recurring import router as recurring_router
 from web.routes_settings import router as settings_router
 from web.routes_transactions import router as transactions_router
@@ -23,6 +24,7 @@ def create_app() -> FastAPI:
     app.include_router(exports_router)
     app.include_router(recurring_router)
     app.include_router(inbox_router)
+    app.include_router(push_router)
 
     @app.middleware("http")
     async def security_headers_middleware(request: Request, call_next):

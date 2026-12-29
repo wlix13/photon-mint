@@ -205,6 +205,7 @@ class Workspace(BaseModel):
     name: str
     owner_user_id: str
     inbox_token: str
+    allowed_senders_json: str = "[]"
 
 
 class Card(BaseModel):
@@ -216,6 +217,7 @@ class Card(BaseModel):
     include_in_total: bool
     sort_order: int
     is_archived: bool
+    match_hints: str = ""
     pockets: list["Pocket"] = []
 
 
@@ -244,6 +246,7 @@ class RecurringItem(BaseModel):
     auto_confirm: bool
     is_active: bool
     metadata_json: str
+    notify_days_before: int | None = None
     pocket_currency: str = ""
     card_name: str = ""
     tags: list[dict] = []

@@ -70,6 +70,21 @@ def _parse_billing_amount(raw: str, currency: str) -> int:
     return minor
 
 
+def _parse_notify_days(raw: str) -> int | None:
+    raw = raw.strip()
+    if not raw:
+        return None
+    try:
+        days = int(raw)
+    except ValueError:
+        raise DomainValidationError(
+            "notify_days_before", "Notify days must be a whole number"
+        ) from None
+    if days < 1 or days > 90:
+        raise DomainValidationError("notify_days_before", "Notify days must be between 1 and 90")
+    return days
+
+
 def _metadata_from_form(keys: list[str], values: list[str]) -> dict:
     if len(keys) != len(values):
         raise DomainValidationError("metadata", "Metadata rows are malformed")
@@ -401,6 +416,7 @@ async def _parse_recurring_form(
     interval_unit: str,
     next_due_date: str,
     auto_confirm: str,
+    notify_days_before: str,
     tag_ids: list[str],
     new_tag: str,
     new_tag_color: str,
@@ -442,6 +458,7 @@ async def _parse_recurring_form(
         unit,
         count,
     )
+    notify_days = _parse_notify_days(notify_days_before)
     metadata_json = validate_metadata(form["metadata"])
     category_final = await _require_category(
         repo,
@@ -465,6 +482,7 @@ async def _parse_recurring_form(
         "count": count,
         "due": due,
         "auto_confirm": form["auto_confirm"],
+        "notify_days_before": notify_days,
         "metadata_json": metadata_json,
         "tag_ids": tag_ids_final,
     }
@@ -523,6 +541,7 @@ async def create_recurring(
     interval_unit: Annotated[str, Form()] = "month",
     next_due_date: Annotated[str, Form()] = "",
     auto_confirm: Annotated[str, Form()] = "",
+    notify_days_before: Annotated[str, Form()] = "",
     tag_ids: Annotated[list[str] | None, Form()] = None,
     new_tag: Annotated[str, Form()] = "",
     new_tag_color: Annotated[str, Form()] = "#38bdf8",
@@ -546,6 +565,7 @@ async def create_recurring(
         interval_unit=interval_unit,
         next_due_date=next_due_date,
         auto_confirm=auto_confirm,
+        notify_days_before=notify_days_before,
         tag_ids=tag_ids or [],
         new_tag=new_tag,
         new_tag_color=new_tag_color,
@@ -566,6 +586,7 @@ async def create_recurring(
         parsed["auto_confirm"],
         parsed["metadata_json"],
         parsed["tag_ids"],
+        notify_days_before=parsed["notify_days_before"],
     )
     return await _recurring_refresh_response(
         request,
@@ -591,6 +612,7 @@ async def update_recurring(
     interval_unit: Annotated[str, Form()] = "month",
     next_due_date: Annotated[str, Form()] = "",
     auto_confirm: Annotated[str, Form()] = "",
+    notify_days_before: Annotated[str, Form()] = "",
     is_active: Annotated[str, Form()] = "",
     tag_ids: Annotated[list[str] | None, Form()] = None,
     new_tag: Annotated[str, Form()] = "",
@@ -619,6 +641,7 @@ async def update_recurring(
         interval_unit=interval_unit,
         next_due_date=next_due_date,
         auto_confirm=auto_confirm,
+        notify_days_before=notify_days_before,
         tag_ids=tag_ids or [],
         new_tag=new_tag,
         new_tag_color=new_tag_color,
@@ -641,6 +664,7 @@ async def update_recurring(
         is_active_flag,
         parsed["metadata_json"],
         parsed["tag_ids"],
+        notify_days_before=parsed["notify_days_before"],
     )
     return await _recurring_refresh_response(
         request,

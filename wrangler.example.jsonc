@@ -22,6 +22,8 @@
   "triggers": {
     "crons": [ "0 1 * * *" ]
   },
+  // Set PHOTON_MINT_AI_BINDING=AI to enable email receipts (Worker reads env.AI).
+  // "ai": { "binding": "${PHOTON_MINT_AI_BINDING}" },
   // "placement": { "mode": "${PHOTON_MINT_PLACEMENT}" },
   "observability": {
     "enabled": ${PHOTON_MINT_LOGS:-true},

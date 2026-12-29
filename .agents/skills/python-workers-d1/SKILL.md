@@ -67,6 +67,19 @@ Use installed `workers-py` / `pywrangler` and project conventions in
   to domain errors (`DuplicateCurrency`, `DomainValidationError`) instead of
   leaking raw 500s.
 
+## Forward-Only Backward-Compatible Migrations
+
+- D1 migrations are strictly forward-only (`wrangler d1 migrations apply` has no down runner).
+  Never edit an already-applied migration file.
+- Use expand-and-contract so older deployed Worker code keeps working after a new migration runs (code rollback without DB downgrade):
+  - New columns MUST be nullable or define an explicit `DEFAULT`.
+  - Never drop, rename, or tighten constraints on columns still read or written by previous release in same release.
+    Remove unused columns only in a later migration after no deployed code references them.
+  - Never use `SELECT *` or column-less `INSERT INTO <table> VALUES (...)` in `photon-mint/infra/statements/`.
+    Always enumerate explicit column lists so extra columns added by future migrations never break reads or inserts.
+  - Add a covering index for every new `FOREIGN KEY` column (`ON DELETE SET NULL` or `CASCADE`) to avoid full-table scans on parent deletes.
+- Rely on Cloudflare D1 Time Travel (7 days on Workers Free, 30 days on Workers Paid) for emergency recovery instead of hand-written destructive down scripts.
+
 ## Entrypoint, Config & Observability
 
 - Edit `wrangler.example.jsonc`, never the gitignored `wrangler.jsonc`, and

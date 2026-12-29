@@ -54,7 +54,11 @@ Connect the repo in the Cloudflare dashboard (Workers -> `photon-mint` -> Settin
   - `PHOTON_MINT_WORKERS_DEV` (`true` / `false`, default `false`)
   - `PHOTON_MINT_DOMAIN` (activates the `routes` entry, e.g. `mint.example.com`)
   - `PHOTON_MINT_LOGS` (`true` / `false`, default `true`)
+  - `PHOTON_MINT_AI_BINDING` (set to `AI` to enable email receipts)
   - `PHOTON_MINT_PLACEMENT` (`smart` on paid plans, activates the `placement` entry)
+
+Before deploying a release with new migrations to an existing database, apply them manually first: `uv run pywrangler d1 migrations apply photon-mint-db --remote`.
+Migrations are additive and safe to run while the previous Worker still serves requests.
 
 ### Custom domain DNS
 

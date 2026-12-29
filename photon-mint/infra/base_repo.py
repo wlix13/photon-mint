@@ -78,6 +78,7 @@ def _build_recurring_items(rows: list[dict], tag_rows: list[dict]) -> list[Recur
             auto_confirm=bool(row["auto_confirm"]),
             is_active=bool(row["is_active"]),
             metadata_json=row["metadata_json"],
+            notify_days_before=row.get("notify_days_before"),
             pocket_currency=row["pocket_currency"],
             card_name=row["card_name"],
             tags=tags_by_item.get(
@@ -160,6 +161,7 @@ class BaseSqlRepository:
             name=row["name"],
             owner_user_id=row["owner_user_id"],
             inbox_token=row["inbox_token"],
+            allowed_senders_json=row.get("allowed_senders_json", "[]"),
         )
 
     async def get_user_and_workspace_by_email(
@@ -181,8 +183,39 @@ class BaseSqlRepository:
                 name=row["workspace_name"],
                 owner_user_id=row["owner_user_id"],
                 inbox_token=row["inbox_token"],
+                allowed_senders_json=row.get("allowed_senders_json", "[]"),
             ),
         )
+
+    async def get_user_and_workspace_by_inbox_token(
+        self,
+        inbox_token: str,
+    ) -> tuple[User, Workspace] | None:
+        row = await self._first(*stmt.select_workspace_and_owner_by_inbox_token(inbox_token))
+        if row is None:
+            return None
+        return (
+            User(
+                id=row["user_id"],
+                email=row["email"],
+                display_currency=row["display_currency"],
+                timezone=row["timezone"],
+            ),
+            Workspace(
+                id=row["workspace_id"],
+                name=row["workspace_name"],
+                owner_user_id=row["owner_user_id"],
+                inbox_token=row["inbox_token"],
+                allowed_senders_json=row.get("allowed_senders_json", "[]"),
+            ),
+        )
+
+    async def update_workspace_allowed_senders(
+        self,
+        workspace_id: str,
+        allowed_senders_json: str,
+    ) -> None:
+        await self._run(*stmt.update_workspace_allowed_senders(workspace_id, allowed_senders_json))
 
     def _workspace_seed_statements(
         self,
@@ -251,6 +284,7 @@ class BaseSqlRepository:
         color_hex: str,
         include_in_total: bool,
         pockets: list[tuple[str, int]],
+        match_hints: str = "",
     ) -> Card:
         card_id = self.new_id()
         statements = [
@@ -261,6 +295,7 @@ class BaseSqlRepository:
                 institution,
                 color_hex,
                 include_in_total,
+                match_hints,
             )
         ]
         pocket_ids: list[str] = []
@@ -290,6 +325,7 @@ class BaseSqlRepository:
             include_in_total=include_in_total,
             sort_order=0,
             is_archived=False,
+            match_hints=match_hints,
         )
         for pocket_id, (currency, opening_minor) in zip(
             pocket_ids,
@@ -320,6 +356,7 @@ class BaseSqlRepository:
         include_in_total: bool,
         sort_order: int,
         is_archived: bool,
+        match_hints: str = "",
     ) -> None:
         sql, params = stmt.update_card(
             card_id,
@@ -330,6 +367,7 @@ class BaseSqlRepository:
             include_in_total,
             sort_order,
             is_archived,
+            match_hints,
         )
         if await self._run(sql, params) == 0:
             raise NotFound("card")
@@ -769,6 +807,7 @@ class BaseSqlRepository:
                 include_in_total=bool(first["include_in_total"]),
                 sort_order=first["sort_order"],
                 is_archived=bool(first["card_is_archived"]),
+                match_hints=first.get("match_hints", ""),
             )
             for row in group:
                 if row["currency"] is not None:
@@ -995,6 +1034,7 @@ class BaseSqlRepository:
         auto_confirm: bool,
         metadata_json: str,
         tag_ids: list[str],
+        notify_days_before: int | None = None,
     ) -> str:
         item_id = self.new_id()
         statements = [
@@ -1011,6 +1051,7 @@ class BaseSqlRepository:
                 next_due_date,
                 auto_confirm,
                 metadata_json,
+                notify_days_before,
             )
         ]
         statements += [stmt.insert_item_tag(item_id, tag_id, workspace_id) for tag_id in tag_ids]
@@ -1033,6 +1074,7 @@ class BaseSqlRepository:
         is_active: bool,
         metadata_json: str,
         tag_ids: list[str],
+        notify_days_before: int | None = None,
     ) -> None:
         statements = [
             stmt.update_recurring_item(
@@ -1049,6 +1091,7 @@ class BaseSqlRepository:
                 auto_confirm,
                 is_active,
                 metadata_json,
+                notify_days_before,
             ),
             stmt.delete_item_tags(item_id, workspace_id),
         ]
@@ -1117,6 +1160,7 @@ class BaseSqlRepository:
                 stmt.select_recurring_items(workspace_id),
                 stmt.select_pending_transactions(workspace_id),
                 stmt.select_fx_meta(),
+                stmt.select_categories(workspace_id),
             ]
         )
         return {
@@ -1128,6 +1172,7 @@ class BaseSqlRepository:
             "recurring_items": _build_recurring_items(rows[5], []),
             "pending": rows[6],
             "fx_meta": rows[7][0] if rows[7] else None,
+            "categories": rows[8],
         }
 
     async def load_transactions_snapshot(
@@ -1200,6 +1245,8 @@ class BaseSqlRepository:
                 stmt.select_latest_fx_rates(),
                 stmt.select_fx_meta(),
                 stmt.select_pocket_currencies(workspace_id),
+                stmt.select_recent_processed_emails(workspace_id, 15),
+                stmt.count_push_subscriptions(workspace_id),
             ]
         )
         return {
@@ -1209,6 +1256,8 @@ class BaseSqlRepository:
             "latest_fx_rates": rows[3],
             "fx_meta": rows[4][0] if rows[4] else None,
             "pocket_currencies": [row["currency"] for row in rows[5]],
+            "recent_emails": rows[6],
+            "push_device_count": int(rows[7][0]["count"]) if rows[7] else 0,
         }
 
     async def load_quick_add_snapshot(self, workspace_id: str) -> dict:
@@ -1292,3 +1341,168 @@ class BaseSqlRepository:
         workspace_id: str,
     ) -> None:
         await self._batch(stmt.cancel_recurring_pending(tx_id, workspace_id))
+
+    async def upcoming_recurring_for_notification(
+        self,
+        workspace_id: str,
+        workspace_today: str,
+    ) -> list[dict]:
+        return await self._all(
+            *stmt.select_upcoming_recurring_for_notification(workspace_id, workspace_today)
+        )
+
+    async def mark_recurring_notified(
+        self,
+        item_id: str,
+        workspace_id: str,
+        due_date: str,
+    ) -> None:
+        await self._run(*stmt.update_recurring_last_notified(item_id, workspace_id, due_date))
+
+    async def get_processed_email(
+        self,
+        workspace_id: str,
+        message_id: str,
+    ) -> dict | None:
+        return await self._first(*stmt.select_processed_email(workspace_id, message_id))
+
+    async def record_processed_email(
+        self,
+        workspace_id: str,
+        message_id: str,
+        sender: str,
+        subject: str,
+        status: str,
+        reason: str,
+        extracted_json: str = "{}",
+    ) -> bool:
+        return (
+            await self._run(
+                *stmt.upsert_processed_email_only(
+                    workspace_id,
+                    message_id,
+                    sender,
+                    subject,
+                    status,
+                    reason,
+                    extracted_json,
+                )
+            )
+            > 0
+        )
+
+    async def record_parsed_receipt(
+        self,
+        workspace_id: str,
+        user_id: str,
+        pocket_id: str,
+        category_id: str | None,
+        kind: str,
+        amount_minor: int,
+        original_amount_minor: int | None,
+        original_currency: str | None,
+        tx_date: str,
+        note: str,
+        message_id: str,
+        sender: str,
+        subject: str,
+        reason: str,
+        extracted_json: str,
+    ) -> bool:
+        tx_id = self.new_id()
+        counts = await self._batch(
+            [
+                stmt.insert_email_pending_transaction(
+                    tx_id,
+                    workspace_id,
+                    user_id,
+                    pocket_id,
+                    category_id,
+                    kind,
+                    amount_minor,
+                    original_amount_minor,
+                    original_currency,
+                    tx_date,
+                    note,
+                    message_id,
+                ),
+                stmt.upsert_processed_email_for_tx(
+                    workspace_id,
+                    message_id,
+                    sender,
+                    subject,
+                    reason,
+                    tx_id,
+                    extracted_json,
+                ),
+            ]
+        )
+        return counts == [1, 1]
+
+    async def list_recent_processed_emails(
+        self,
+        workspace_id: str,
+        limit: int = 15,
+    ) -> list[dict]:
+        return await self._all(*stmt.select_recent_processed_emails(workspace_id, limit))
+
+    async def list_duplicate_candidates(
+        self,
+        workspace_id: str,
+        date_from: str,
+        date_to: str,
+    ) -> list[dict]:
+        return await self._all(*stmt.select_duplicate_candidates(workspace_id, date_from, date_to))
+
+    async def upsert_push_subscription(
+        self,
+        workspace_id: str,
+        user_id: str,
+        endpoint: str,
+        p256dh: str,
+        auth: str,
+        user_agent: str,
+        max_subscriptions: int | None = None,
+    ) -> bool:
+        changes = await self._run(
+            *stmt.upsert_push_subscription(
+                self.new_id(),
+                workspace_id,
+                user_id,
+                endpoint,
+                p256dh,
+                auth,
+                user_agent,
+                max_subscriptions=max_subscriptions,
+            )
+        )
+        return changes > 0
+
+    async def delete_push_subscription_by_endpoint(
+        self,
+        workspace_id: str,
+        user_id: str,
+        endpoint: str,
+    ) -> None:
+        await self._run(*stmt.delete_push_subscription_by_endpoint(workspace_id, user_id, endpoint))
+
+    async def delete_push_subscription_by_id(
+        self,
+        sub_id: str,
+        workspace_id: str,
+    ) -> None:
+        await self._run(*stmt.delete_push_subscription_by_id(sub_id, workspace_id))
+
+    async def list_push_subscriptions(self, workspace_id: str) -> list[dict]:
+        return await self._all(*stmt.select_push_subscriptions(workspace_id))
+
+    async def count_push_subscriptions(self, workspace_id: str) -> int:
+        row = await self._first(*stmt.count_push_subscriptions(workspace_id))
+        return int(row["count"]) if row is not None else 0
+
+    async def touch_push_subscription_last_used(
+        self,
+        sub_id: str,
+        workspace_id: str,
+    ) -> None:
+        await self._run(*stmt.touch_push_subscription_last_used(sub_id, workspace_id))
